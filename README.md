@@ -32,10 +32,12 @@ just --list                   # all recipes
 unchecked errors, gosec findings, non-exhaustive enum switches, `go`
 statements outside `internal/platform` (tests may use them), functions and
 function literals over 80 lines, and files over 500 lines. Function length is
-counted the way funlen counts it: the lines between the braces. A `//nolint`
-must name its linter and give a reason, and the size and goroutine rules
-(`funlen`, `revive`, `gocritic`) cannot be suppressed at all. Files with the
-standard `Code generated ... DO NOT EDIT.` header are not linted.
+counted the way funlen counts it: the lines after the `func` line, up to the
+closing brace. A `//nolint` must name its linter and give a reason.
+`scripts/check_nolint.py` rejects the known ways to switch off the size and
+goroutine rules: `//nolint` for `funlen`, `revive`, `gocritic` or `all`,
+`//revive:` comments, and line directives. Files with the standard
+`Code generated ... DO NOT EDIT.` header are not linted.
 
 `just lint-canaries` runs the real config against throwaway files, one per
 rule the design names, and fails if a rule stops firing or a limit moves.

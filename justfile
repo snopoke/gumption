@@ -56,6 +56,10 @@ vet:
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
+    # golangci-lint's cache does not notice a change to the ruleguard rules,
+    # so give each version of the lint config its own cache.
+    key="$(cat .golangci.yml tools/ruleguard/rules.go | sha256sum | cut -c1-16)"
+    export GOLANGCI_LINT_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/gumption-golangci-lint/$key"
     golangci-lint run ./...
     mapfile -d '' files < <({{just_executable()}} _go-files)
     [ "${#files[@]}" -eq 0 ] && exit 0

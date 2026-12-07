@@ -21,6 +21,7 @@ working tree.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -44,7 +45,7 @@ class Case:
 
 
 def func_with_body_lines(name: str, lines: int) -> str:
-    """A function whose body (the lines between its braces) has `lines` lines."""
+    """A function with `lines` lines between its `func` line and closing brace."""
     body = "\tx := 0\n" + "\tx++\n" * (lines - 2) + "\treturn x\n"
     return f"// {name} is a canary.\nfunc {name}() int {{\n{body}}}\n"
 
@@ -204,10 +205,17 @@ CASES = [
         frozenset({"revive"}),
     ),
     Case(
-        "nolintlint: suppression without linter name and reason",
+        "nolintlint: suppression without a linter name",
         "internal/canarynolint/a.go",
         'package canarynolint\n\nimport "os"\n\n// F is a canary.\n'
-        'func F() {\n\tos.Remove("x") //nolint\n}\n',
+        'func F() {\n\tos.Remove("x") //nolint // reason\n}\n',
+        frozenset({"nolintlint"}),
+    ),
+    Case(
+        "nolintlint: suppression without a reason",
+        "internal/canarynolintreason/a.go",
+        'package canarynolintreason\n\nimport "os"\n\n// F is a canary.\n'
+        'func F() {\n\t_ = os.Remove("x") //nolint:errcheck\n}\n',
         frozenset({"nolintlint"}),
     ),
     Case(
@@ -225,6 +233,10 @@ def run_lint(module: Path) -> dict[str, set[str]]:
         ["golangci-lint", "run", "--output.json.path=stdout",
          "--output.text.path=stderr", "./..."],
         cwd=module, capture_output=True, text=True, check=False,
+        # A cold cache every run: golangci-lint's cache does not notice a
+        # change to the ruleguard rules file, so a warm one can report "ok"
+        # for a rule that no longer fires.
+        env={**os.environ, "GOLANGCI_LINT_CACHE": str(module / ".lint-cache")},
     )
     # The canaries must make lint exit 1 ("issues found"), the code `just lint`
     # relies on. 0 means findings no longer fail the run; anything else means

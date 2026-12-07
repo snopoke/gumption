@@ -23,11 +23,12 @@ func nakedGoroutine(m dsl.Matcher) {
 
 // longFuncLit applies the 80-line function limit to function literals. funlen
 // only measures declarations, so without this rule `var f = func() { ... }`
-// could be any length. The count matches funlen's: lines between the braces.
-// A literal's text is its opening line, the body lines, and the closing
-// brace, so a body over 80 lines means at least 82 line breaks.
+// could be any length. The count matches funlen's: the lines after the line
+// `func` is on, up to the closing brace (so a signature spread over several
+// lines counts). Over 80 such lines means the literal's text has at least 82
+// line breaks.
 func longFuncLit(m dsl.Matcher) {
 	m.Match(`func($*_) $*_ { $*_ }`).
 		Where(m["$$"].Text.Matches(`^(?:[^\n]*\n){82}`)).
-		Report(`function literal is too long: its body is over 80 lines`)
+		Report(`function literal is too long (over 80 lines)`)
 }
