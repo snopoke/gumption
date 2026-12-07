@@ -11,7 +11,7 @@ default:
     @just --list
 
 # Run every verification step. Must stay green on main.
-check: harness fmt-check build vet test
+check: harness fmt-check build vet lint lint-canaries test
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
@@ -49,6 +49,16 @@ build:
 
 vet:
     go vet ./...
+
+# Strict lint preset (.golangci.yml): errcheck, gosec, exhaustive switches, no
+# naked goroutines outside internal/platform, functions over 80 lines, files
+# over 500 lines.
+lint:
+    golangci-lint run ./...
+
+# Prove each lint rule still fires, on throwaway files outside the repo.
+lint-canaries:
+    python3 scripts/lint_canaries.py
 
 test:
     go test ./...

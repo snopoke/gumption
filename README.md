@@ -27,4 +27,12 @@ just run version              # go run ./cmd/gumption version
 just --list                   # all recipes
 ```
 
+`just check` includes `just lint`: golangci-lint with the strict preset in
+[`.golangci.yml`](.golangci.yml). Beyond the standard linters it fails on
+unchecked errors, gosec findings, non-exhaustive enum switches, `go`
+statements outside `internal/platform` (and tests), functions whose body is
+over 80 lines, and files over 500 lines. A `//nolint` must name its linter and
+give a reason. `just lint-canaries` proves each of those rules still fires;
+when a rule changes, its canary in `scripts/lint_canaries.py` changes with it.
+
 If mise is not activated in your shell, prefix commands with `mise exec --`.
