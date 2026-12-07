@@ -33,11 +33,14 @@ unchecked errors, gosec findings, non-exhaustive enum switches, `go`
 statements outside `internal/platform` (tests may use them), functions and
 function literals over 80 lines, and files over 500 lines. Function length is
 counted the way funlen counts it: the lines after the `func` line, up to the
-closing brace. A `//nolint` must name its linter and give a reason.
-`scripts/check_nolint.py` rejects the known ways to switch off the size and
-goroutine rules: `//nolint` for `funlen`, `revive`, `gocritic`, `nolintlint`
-or `all`, `//revive:` comments, and line directives. A golangci-lint warning
-also fails the run. Files with the standard
+closing brace.
+
+A suppression has one accepted spelling, `//nolint:name[,name] // reason`
+(lower-case names), and `scripts/check_nolint.py` rejects every other comment
+that looks like a nolint directive. It also rejects `//nolint` for `funlen`,
+`revive`, `gocritic`, `nolintlint` and `all`, any `//revive:` comment, and
+line directives, so the size and goroutine rules are not suppressed in place.
+A golangci-lint warning also fails the run. Files with the standard
 `Code generated ... DO NOT EDIT.` header are not linted.
 
 `just lint-canaries` runs the real config against throwaway files, one per

@@ -3,24 +3,29 @@
 
 nolintlint already requires every //nolint to name its linter and give a
 reason. That is not enough for the structural rules: `//nolint:funlen // big`
-would let a 300-line function through with no human in the loop. So this
-script rejects //nolint for the size limits (funlen, revive), for the custom
-rules (gocritic: naked goroutines, long function literals), for everything
-at once (`all`, or a bare //nolint), and for nolintlint itself, which would
-hide a malformed directive. Directives are read the way golangci-lint reads
-them: any run of slashes and spaces before `nolint`; the linter list is the
-text after `nolint:` up to the next `//`, split on commas, in any letter
-case; a list that starts with `all` means all. Two more ways around the
-rules are rejected:
+would let a 300-line function through with no human in the loop. So //nolint
+is not allowed for the size limits (funlen, revive), for the custom rules
+(gocritic: naked goroutines, long function literals), for everything at once
+(`all`), or for nolintlint itself, which would hide a malformed directive.
 
-- revive's own `//revive:disable` and `//revive:enable` comments;
-- `//line` and `/*line` directives, which move reported positions and make
-  funlen miscount.
+golangci-lint reads directives loosely (extra slashes and spaces, any letter
+case, Unicode case folding, a junk tail after the list), and every loose form
+is a way past a check that tries to read them the same way. So this script
+does not try. It accepts exactly one spelling and rejects everything else
+that looks like a directive:
+
+    //nolint:name[,name...] // reason
+
+with lower-case ASCII names and no spaces before the reason's `//`. Two more
+ways around the rules are rejected: revive's own `//revive:disable` and
+`//revive:enable` comments, and `//line` and `/*line` directives, which move
+reported positions and make funlen miscount.
 
 Generated files are skipped, because golangci-lint does not lint them either
 (.golangci.yml, `generated: strict`): the standard "// Code generated ... DO
 NOT EDIT." line comment must come before the package clause. When in doubt
-the file is checked.
+(a block comment, byte-order mark or carriage return before the package
+clause) the file is checked.
 
 Usage: check_nolint.py FILE...   (run by `just lint` on every Go file)
 """
@@ -31,10 +36,12 @@ import re
 import sys
 
 FORBIDDEN = {"funlen", "revive", "gocritic", "all", "nolintlint"}
-# //nolint or //nolint:<list>; the list runs to the next // or the line end.
-# golangci-lint strips every leading slash and space, so `// / nolint` counts.
-NOLINT = re.compile(r"//[/\s]*nolint\b(?::((?:(?!//).)*))?", re.IGNORECASE)
-REVIVE = re.compile(r"//\s*revive:(?:disable|enable)\b", re.IGNORECASE)
+# Anything golangci-lint could take for a directive: it strips every leading
+# slash and space before looking for "nolint".
+NOLINT = re.compile(r"//[/\s]*nolint", re.IGNORECASE)
+# The one accepted spelling, anchored where NOLINT matched.
+CANONICAL = re.compile(r"//nolint:([a-z0-9]+(?:,[a-z0-9]+)*) // \S")
+REVIVE = re.compile(r"//[/\s]*revive\s*:", re.IGNORECASE)
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
 GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")
@@ -50,9 +57,9 @@ def is_generated(text: str) -> bool:
     # Only "\n" ends a line in Go; str.splitlines() would also split on
     # characters such as U+2028 that Go treats as part of a comment.
     for line in text.split("\n"):
-        if line.startswith("package "):
+        if re.match(r"package\s", line):
             return header
-        if "/*" in line:
+        if "/*" in line or "\r" in line or "\ufeff" in line:
             return False
         header = header or bool(GENERATED.match(line))
     return False
@@ -64,12 +71,15 @@ def violations(text: str) -> list[tuple[int, str]]:
         return []
     found = []
     for number, line in enumerate(text.split("\n"), start=1):
+        # Go drops carriage returns from line comments before tools see them.
+        line = line.replace("\r", "")
         for match in NOLINT.finditer(line):
-            names = {n.strip().lower() for n in (match.group(1) or "").split(",") if n.strip()}
-            if not names:
-                found.append((number, "bare //nolint suppresses every linter"))
+            canonical = CANONICAL.match(line, match.start())
+            if not canonical:
+                found.append((number, "write //nolint:name[,name] // reason exactly"))
+                continue
             # golangci-lint takes any list that begins with "all" as "all".
-            names = {"all" if name.startswith("all") else name for name in names}
+            names = {"all" if n.startswith("all") else n for n in canonical.group(1).split(",")}
             for name in sorted(names & FORBIDDEN):
                 found.append((number, f"//nolint:{name} is not allowed"))
         if REVIVE.search(line):
