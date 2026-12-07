@@ -4,7 +4,9 @@
 Covers the rules docs/design.md names (errcheck, gosec, exhaustive, naked
 goroutines, size limits) plus nolintlint, gofmt, gosec's `nosec: true` and
 `generated: strict`; the other bug-finding linters in the config have no
-canary.
+canary. It also covers files that `./...` skips (a build tag, another GOOS or
+GOARCH): those are linted through scripts/lint_constraints.py, as `just lint`
+does.
 
 A lint rule that silently stops firing (a typo in the config, a renamed
 setting, a linter dropped by an upgrade) looks exactly like clean code. This
@@ -34,6 +36,8 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+
+import lint_constraints
 
 ROOT = Path(__file__).resolve().parent.parent
 # Files the temporary module needs so that the real config loads unchanged.
@@ -65,6 +69,12 @@ def file_with_lines(package: str, lines: int) -> str:
     out = head + "".join(f"\tV{i:04d} = 0\n" for i in range(count)) + tail
     assert out.count("\n") == lines, (out.count("\n"), lines)
     return out
+
+
+def unchecked_remove(package: str, header: str = "") -> str:
+    """A file that drops the error of os.Remove (errcheck and gosec G104)."""
+    return (f'{header}package {package}\n\nimport "os"\n\n// F is a canary.\n'
+            'func F() {\n\tos.Remove("x")\n}\n')
 
 
 def func_literal_with_body_lines(name: str, lines: int) -> str:
@@ -269,6 +279,57 @@ CASES = [
         "package canarygofmt\n\n// F is a canary.\nfunc F() int {\n        return 1\n}\n",
         frozenset({"gofmt", "goimports"}),
     ),
+    # Files `./...` does not load; scripts/lint_constraints.py lints them.
+    Case(
+        "build tag: 81-line function behind //go:build prod",
+        "internal/canarytagfunlen/a.go",
+        "//go:build prod\n\npackage canarytagfunlen\n\n" + func_with_body_lines("F", 81),
+        frozenset({"funlen"}),
+    ),
+    Case(
+        "control: 80-line function behind //go:build prod",
+        "internal/canarytagcontrol/a.go",
+        "//go:build prod\n\npackage canarytagcontrol\n\n" + func_with_body_lines("F", 80),
+        frozenset(),
+    ),
+    Case(
+        "build tag in a package whose other files build by default",
+        "internal/canarymixed/b.go",
+        "//go:build prod\n\npackage canarymixed\n\n" + func_with_body_lines("G", 81),
+        frozenset({"funlen"}),
+    ),
+    Case(
+        "control: the untagged file next to it",
+        "internal/canarymixed/a.go",
+        "package canarymixed\n\n" + func_with_body_lines("F", 80),
+        frozenset(),
+    ),
+    Case(
+        "other GOOS: unchecked error in a _windows.go file",
+        "internal/canarywindows/a_windows.go",
+        unchecked_remove("canarywindows"),
+        frozenset({"errcheck", "gosec"}),
+    ),
+    Case(
+        "other GOOS and GOARCH: unchecked error in a _darwin_arm64.go file",
+        "internal/canarydarwin/a_darwin_arm64.go",
+        unchecked_remove("canarydarwin"),
+        frozenset({"errcheck", "gosec"}),
+    ),
+    Case(
+        "negated GOOS: unchecked error behind //go:build !linux && !darwin",
+        "internal/canarynotlinux/a.go",
+        unchecked_remove("canarynotlinux", "//go:build !linux && !darwin\n\n"),
+        frozenset({"errcheck", "gosec"}),
+    ),
+    Case(
+        "tag and GOOS on a test file: //go:build windows && integration",
+        "internal/canarywindowsint/a_test.go",
+        "//go:build windows && integration\n\n"
+        'package canarywindowsint\n\nimport (\n\t"os"\n\t"testing"\n)\n\n'
+        'func TestRemove(t *testing.T) {\n\t_ = os.Remove(t.Name())\n}\n',
+        frozenset({"errcheck"}),
+    ),
 ]
 
 
@@ -295,6 +356,32 @@ def run_lint(module: Path) -> dict[str, set[str]]:
     report, _ = json.JSONDecoder().raw_decode(proc.stdout)
     for issue in report.get("Issues") or []:
         found.setdefault(issue["Pos"]["Filename"], set()).add(issue["FromLinter"])
+    return found
+
+
+def run_constrained(module: Path) -> dict[str, set[str]]:
+    """Lint the files `./...` skips, as `just lint` does; same result shape."""
+    files = sorted(p.relative_to(module).as_posix() for p in module.rglob("*.go")
+                   if ".lint-cache" not in p.parts)
+    plan, exempt = lint_constraints.build_plan(module, files)
+    if plan.unlintable:
+        raise RuntimeError(f"lint_constraints cannot lint: {plan.unlintable}")
+    if exempt != {"tools/ruleguard/rules.go"}:
+        raise RuntimeError(f"want only the ruleguard rules exempt, got {sorted(exempt)}")
+    found: dict[str, set[str]] = {}
+    for config, paths in sorted(plan.configs.items()):
+        cmd = lint_constraints.lint_command(
+            config, paths, ["--output.json.path=stdout", "--output.text.path=stderr"])
+        proc = lint_constraints.run(cmd, module, {
+            **config.env(), "GOLANGCI_LINT_CACHE": str(module / ".lint-cache")})
+        if proc.returncode not in (0, 1):
+            raise RuntimeError(f"golangci-lint ({config.describe()}) exited "
+                               f"{proc.returncode}:\n{proc.stderr}")
+        if "level=warning" in proc.stderr or "level=error" in proc.stderr:
+            raise RuntimeError(f"golangci-lint ({config.describe()}) reported a problem:\n{proc.stderr}")
+        report, _ = json.JSONDecoder().raw_decode(proc.stdout)
+        for issue in report.get("Issues") or []:
+            found.setdefault(issue["Pos"]["Filename"], set()).add(issue["FromLinter"])
     return found
 
 
@@ -327,6 +414,8 @@ def main() -> int:
             target.write_text(case.source)
         try:
             found = run_lint(module)
+            for path, linters in run_constrained(module).items():
+                found.setdefault(path, set()).update(linters)
         except RuntimeError as err:
             print(f"lint canaries: {err}", file=sys.stderr)
             return 2

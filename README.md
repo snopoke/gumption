@@ -54,6 +54,20 @@ A golangci-lint warning also fails the run, and `just lint` passes
 config. Files with the standard `Code generated ... DO NOT EDIT.` header are
 not linted; looser headers do not count.
 
+`golangci-lint run ./...` only loads files that build on the host with no
+build tags, so `just lint` then runs `scripts/lint_constraints.py`. For each Go
+file the first run did not load (`//go:build prod`, `_windows.go`,
+`_darwin_arm64.go`, `testdata/`), it picks a GOOS/GOARCH, CGO_ENABLED and the
+fewest build tags that satisfy the file's constraints, confirms with `go list`
+that this loads the file, and lints its package that way. A file nothing can
+load (`//go:build linux && windows`, a GOOS the toolchain cannot target, a
+nested module, or `//go:build ignore`, which cannot be set as a tag because the
+standard library has ignored files of its own; give generators their own tag)
+fails the run by name. `just arch` still aborts on a package whose files are
+all behind constraints (go-arch-lint's deep scan; m0-014 follow-up m0-015). The ruleguard rules that `.golangci.yml`
+loads are the one exception: they are linted as rules, not as code (as code,
+every rule would be `unused`).
+
 `just lint-canaries` runs the real config against throwaway files, one per
 rule the design names, and fails if a rule stops firing or a limit moves.
 When a rule changes, its canary in `scripts/lint_canaries.py` changes with it.

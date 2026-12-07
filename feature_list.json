@@ -148,8 +148,8 @@
       "area": "guardrails",
       "title": "Lint files behind build constraints",
       "user_visible_behavior": "`just check` lints and checks every hand-written Go file, including files that only build under a build tag or another GOOS/GOARCH, or fails naming the file it cannot lint.",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "sk/youthful-rubin-okwnps",
       "depends_on": [
         "m0-013"
       ],
@@ -159,8 +159,37 @@
         "Canary: a `_windows.go` file with an unchecked error makes `just check` fail; record output; remove.",
         "tools/ruleguard/rules.go keeps its own build tag and is still linted only as rules, not as code; `just check` exits 0."
       ],
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/24. No CODEOWNERS path touched; human_gate asks the owner to approve, so the owner merges.",
+        "Step 1, 2026-12-07: temp cmd/gumption/canary_prod.go (`//go:build prod`, 81-line func): `mise exec -- just check` exit 1, `lint constraints: GOOS=linux GOARCH=amd64 CGO_ENABLED=1 tags=prod` -> `Function 'Long' is too long (81 > 80) (funlen)`. Removed.",
+        "Step 2, 2026-12-07: temp cmd/gumption/canary_windows.go with `os.Remove(\"x\")`: `just check` exit 1, `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 tags=none` -> errcheck and gosec G104. Removed.",
+        "Step 3: tools/ruleguard/rules.go keeps `//go:build ruleguard` (test_rules_file_keeps_its_build_tag), exempt via .golangci.yml ruleguard.rules (test_reads_the_rules_setting_of_the_real_config); as code it would be `unused` x2. `just check` exit 0: 83 unit tests, `lint constraints: ok (... 1 ruleguard rules file(s) exempt)`, `lint canaries: ok (35 cases)`.",
+        "Extra: temp `//go:build linux && windows` file -> `just lint` exit 1, `cannot lint cmd/gumption/canary_never.go`. Mutations of lint_constraints.py (no constrained runs; --build-tags dropped; GOOS env dropped) each fail lint_canaries.py. Tests: scripts/test_lint_constraints.py (18).",
+        "Review round 1 Revise: main() exit status untested; `//go:build ignore` panicked golangci-lint; deepScan risk dropped. Fixed: test_main_fails_on_a_finding / _on_a_warning_even_with_exit_0 (fail under `if False:` mutation); `ignore` never set as a tag, named with a reason (test_ignore_is_never_set); deep scan gap filed as m0-015.",
+        "Review: two rounds by a separate reviewer agent against docs/harness/evaluator-rubric.md; round 1 Revise (fixed), round 2 Accept on 998a0b9 with all 2s. Its nit (`!ignore` in an impossible constraint got the ignore reason) fixed after, test_ignore_is_never_set. CI verify green on 998a0b9: https://github.com/snopoke/gumption/actions/runs/47870158223"
+      ],
+      "notes": "From the m0-013 review. scripts/lint_constraints.py, run by `just lint`. Tagged/other-GOOS tests are linted, not run. Packages made only of tagged files still fail `just arch` deep scan: m0-015."
+    },
+    {
+      "id": "m0-015",
+      "milestone": "M0",
+      "priority": 5,
+      "area": "guardrails",
+      "title": "Arch check for packages whose files are all behind build constraints",
+      "user_visible_behavior": "`just arch` checks a package whose Go files all need a build tag or another GOOS/GOARCH (for example `internal/platform/winsvc/` with only `_windows.go` files), instead of aborting with \"deep scan requires fully type-checked code\".",
+      "status": "not_started",
+      "owner": null,
+      "depends_on": [
+        "m0-014"
+      ],
+      "human_gate": "CI / architecture-rule change: human approves the PR (CODEOWNERS, .go-arch-lint.yml)",
+      "verification": [
+        "Canary: a new package under internal/<m>/ whose only file is `//go:build prod` and imports nothing forbidden: `just check` exits 0; record output; remove.",
+        "Canary: the same package importing a module its design row forbids: `just arch` fails naming the import; record output; remove.",
+        "scripts/arch_canaries.py covers a package made only of tagged files, so the fix cannot silently regress."
+      ],
       "evidence": [],
-      "notes": "From the m0-013 review: `./...` only lints files that build for the current platform and tags."
+      "notes": "From the m0-014 review. go-arch-lint 1.19.3 deep scan loads packages for the host with no tags; `tools/ruleguard` already needs `deepScan: false`. Import checks already see tagged files; only deep scan aborts."
     },
     {
       "id": "m0-004",

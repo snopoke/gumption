@@ -57,6 +57,9 @@ vet:
 # //exhaustive:, //lint:, //revive:, @contextcheck, //nozero, //bodyclose:).
 # A golangci-lint warning (unknown linter, bad config) fails. --config names
 # the config, so no other .golangci.* file can shadow it.
+# scripts/lint_constraints.py then lints the files that `./...` skips (build
+# tags, another GOOS/GOARCH) under a configuration that loads them, or fails
+# naming any file it cannot load.
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -77,6 +80,7 @@ lint:
     [ "$status" -eq 0 ] || exit "$status"
     mapfile -d '' files < <({{just_executable()}} _go-files)
     [ "${#files[@]}" -eq 0 ] && exit 0
+    python3 scripts/lint_constraints.py "${files[@]}"
     python3 scripts/check_nolint.py "${files[@]}"
 
 # Prove each lint rule still fires, on throwaway files outside the repo.
