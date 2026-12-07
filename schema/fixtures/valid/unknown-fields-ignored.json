@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "event_id": "0193f0c2-6b1e-7a3c-9f00-5d2b8c4e1a77",
+  "type": "failed",
+  "ts": "2026-11-25T18:04:11.532Z",
+  "task_id": "b7e1c9d2-4f3a-4e8b-9c1d-2a3b4c5d6e7f",
+  "attempt": 1,
+  "task_name": "apps.chat.tasks.send_message",
+  "error": {
+    "type": "E",
+    "cause": "x",
+    "stack": [
+      {
+        "colno": 3
+      }
+    ]
+  },
+  "sdk": {
+    "name": "gumption-python"
+  },
+  "future_field": null
+}
