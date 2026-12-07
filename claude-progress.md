@@ -10,25 +10,14 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Repository root: repository checkout root (contains `AGENTS.md`)
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
-- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, test)
-- Features passing: 1 / 55 (m0-001)
+- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint, lint-canaries, test)
+- Features passing: 2 / 56 (m0-001, m0-002)
 - m0-001: `passing` (PR #13 merged by the owner).
+- m0-002: `passing`; PR #20 is ready and waits for the owner to merge (it touches `.golangci.yml`, `.github/CODEOWNERS`, `tools/ruleguard/`). Until it merges, `main` has no lint step.
 - Open human decisions: none. D-001 and D-003 to D-010 decided (PR #12, merged). D-002 decided by the owner in session: rename to **Gumption** (rename PR on `chore/rename-gumption`, closes #2).
-- Current blocker: none. Next ready feature: m0-002 "Strict Go lint with size limits". The Gumption rename (PR #14) is merged.
+- Current blocker: none. Next ready feature: m0-013 "Close remaining lint suppression routes" (depends on m0-002, so on PR #20 being merged), then m0-003.
 
 ## Session Log
-
-### Session 001
-
-- Date: 2026-11-26
-- Goal: Set up the repository for agent-built development from the design doc and the learn-harness-engineering templates.
-- Completed: Markdown copy of the design at `docs/design.md`; root `AGENTS.md` (+ `CLAUDE.md` symlink); `init.sh` and `scripts/verify.sh`; `feature_list.json` with 54 features across M0–M4; `DECISIONS.md` with the design's open questions plus setup decisions; `docs/harness/` (operating model, ownership, evaluator rubric, quality document, clean-state checklist, module AGENTS.md template); ADR 0001; CODEOWNERS, PR and issue templates, CI workflow; `scripts/check_harness.py` with tests; SessionStart hook printing a brief.
-- Verification run: `./init.sh` (runs `scripts/check_harness.py` and its unit tests).
-- Evidence captured: `harness: ok`; 14 unit tests pass, including one canary per harness rule.
-- Commits: initial harness commit on branch `sk/wizardly-cerf-dcesk4`.
-- Files or artifacts updated: all of the above.
-- Known risk or unresolved issue: CODEOWNERS is advisory until branch protection is enabled (D-010). No agent scheduling exists yet (D-009). The architecture diagram in `docs/design.md` is an ASCII redraw of the original.
-- Next best step: m0-001.
 
 ### Session 002
 
@@ -91,3 +80,31 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Commits: `chore(harness): cap the size of files read at session start`.
 - Known risk or unresolved issue: none. PR #17 merged first; its D-002 update was carried into `docs/decisions/archive.md` and the one-line D-002 and D-008 entries when merging main.
 - Next best step: m0-002.
+
+### Session 006
+
+- Date: 2026-12-07
+- Goal: m0-002 "Strict Go lint with size limits".
+- Completed (PR #20, branch `feat/m0-002-strict-lint`):
+  - `.golangci.yml`: standard linters plus gosec, exhaustive, funlen 80, revive `file-length-limit` 500, gocritic with ruleguard, nolintlint and a set of bug-finders. No issue caps; `uniq-by-line: false`.
+  - `tools/ruleguard/rules.go`: two custom rules, no `go` statements outside `internal/platform`, and the 80-line limit for function literals (funlen only measures declarations).
+  - `just check` now runs `lint` and `lint-canaries`. `scripts/lint_canaries.py` runs the real config on a throwaway module (22 cases, with controls at each limit). `scripts/check_nolint.py` rejects suppression of the size and goroutine rules.
+- Supporting fix: `cmd/gumption/main.go` ignored write errors (errcheck). `run` now writes through `dispatch` and exits 1 when stdout or stderr fails; `TestRunReportsWriteFailure` covers it.
+- Agent decisions:
+  - funlen counts the lines after the `func` line up to the closing brace, so "80 lines" is the body. The feature says "funlen 80", so that is the setting.
+  - Tests may start goroutines (path exclusion for `_test.go`); everything else outside `internal/platform` may not.
+  - The goroutine rule needs `github.com/quasilyte/go-ruleguard/dsl` in `go.mod`. It is the module's first dependency, used by lint only and not linked into the binary (build tag `ruleguard`). It will appear in module lists (SBOM, govulncheck).
+  - `/tools/ruleguard/` was added to `.github/CODEOWNERS`, so the custom rules are owned like the lint config.
+  - `just lint` keys golangci-lint's cache on the config and rules, because that cache does not notice a change to the ruleguard file. It also fails on any golangci-lint warning.
+  - `check_nolint.py` accepts one spelling, `//nolint:name[,name] // reason`, and rejects every other nolint-like comment. Mirroring golangci-lint's loose parsing failed four reviews in a row.
+- Verification run: all three m0-002 steps; see its `evidence`. `./init.sh` exit 0. CI `verify` green on b5193ef.
+- Review: six rounds, each by a separate reviewer agent. Rounds 1 to 5 were Revise (function literals not covered; a false comment; evadable suppression check, four times; stale lint cache). Round 6: **Accept**, with a single 1 in Maintainability, followed up as m0-013.
+- Lessons for agents:
+  - golangci-lint shows one finding per line by default, which hid funlen behind `unused` in the first canary. The config turns that off.
+  - Do not use `git checkout <file>` to undo a temporary mutation of a file that has uncommitted edits; it reverted real edits once this session (caught and redone).
+  - A manual canary file in a new directory under `internal/` fails the harness step before lint runs. Put canaries in `cmd/gumption/`.
+- Known risk or unresolved issue:
+  - Linter-specific comments (`#nosec`, `//exhaustive:ignore`, `//lint:ignore`) still silence their findings, and a `.golangci.json` would shadow `.golangci.yml`. Both are m0-013.
+  - A file with a real `Code generated ... DO NOT EDIT.` header before `package` is not linted. The regenerate-and-diff feature (guardrail 3) must include a canary for a hand-written file that claims the header.
+  - Files excluded by build constraints on Linux are not linted by `./...`.
+- Next best step: the owner merges PR #20. Then m0-013, then m0-003.

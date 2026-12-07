@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -37,6 +38,21 @@ func TestRun(t *testing.T) {
 				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+// failWriter fails every write, like a closed pipe.
+type failWriter struct{}
+
+func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
+func TestRunReportsWriteFailure(t *testing.T) {
+	var ok bytes.Buffer
+	if code := run([]string{"version"}, failWriter{}, &ok); code != 1 {
+		t.Errorf("stdout write failure: exit code = %d, want 1", code)
+	}
+	if code := run(nil, &ok, failWriter{}); code != 1 {
+		t.Errorf("stderr write failure: exit code = %d, want 1", code)
 	}
 }
 

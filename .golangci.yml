@@ -1,0 +1,107 @@
+# Strict lint preset (docs/design.md -> Mechanical guardrails 2 and 9).
+# Run through `just lint`; `just check` and CI include it.
+#
+# Every rule the design names has a canary in scripts/lint_canaries.py that
+# proves it still fires (and that its limits sit exactly where stated). If you
+# change a rule here, change its canary in the same PR. The other linters
+# below have no canary.
+#
+# funlen, revive and gocritic findings must not be suppressed:
+# scripts/check_nolint.py (part of `just lint`) rejects //nolint for them,
+# //revive: comments and line directives.
+#
+# This file is human-owned (.github/CODEOWNERS). Never loosen a rule, add an
+# exclusion, or raise a limit to get a change through; fix the code.
+version: "2"
+
+run:
+  tests: true
+
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    # Named by the design.
+    - gosec
+    - exhaustive
+    - funlen # functions over 80 lines
+    - revive # only for file-length-limit: files over 500 lines
+    - gocritic # default checks, plus ruleguard: naked goroutines, long func literals
+    # Further bug-finders.
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - durationcheck
+    - errorlint
+    - forcetypeassert
+    - makezero
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - wastedassign
+
+  settings:
+    errcheck:
+      check-type-assertions: true
+      check-blank: true
+    exhaustive:
+      check: [switch, mapliteral]
+      # A `default:` branch does not excuse a missing enum member.
+      default-signifies-exhaustive: false
+    funlen:
+      lines: 80
+      statements: -1 # the limit is on lines only
+      ignore-comments: false
+    gocritic:
+      enabled-checks:
+        - ruleguard
+      settings:
+        ruleguard:
+          # Custom rules. Human-owned like this file.
+          rules: "${base-path}/tools/ruleguard/rules.go"
+          failOn: all
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # struct packing is a performance choice, not a defect
+    nolintlint:
+      # A suppression must name its linter and say why.
+      require-specific: true
+      require-explanation: true
+      allow-unused: false
+    revive:
+      rules:
+        - name: file-length-limit
+          arguments:
+            - max: 500
+              skipComments: false
+              skipBlankLines: false
+
+  exclusions:
+    # Only files with the standard "Code generated ... DO NOT EDIT." header.
+    generated: strict
+    rules:
+      # internal/platform owns goroutine supervision, so it may start them.
+      - path: ^internal/platform/
+        linters: [gocritic]
+        text: "naked goroutine"
+      # Tests may start goroutines to exercise concurrent code.
+      - path: _test\.go$
+        linters: [gocritic]
+        text: "naked goroutine"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  # Report everything; never hide repeats.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+  # Two linters reporting the same line are both shown.
+  uniq-by-line: false

@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Fail if Go code switches off a lint rule that may never be switched off.
+
+nolintlint already requires every //nolint to name its linter and give a
+reason. That is not enough for the structural rules: `//nolint:funlen // big`
+would let a 300-line function through with no human in the loop. So //nolint
+is not allowed for the size limits (funlen, revive), for the custom rules
+(gocritic: naked goroutines, long function literals), for everything at once
+(`all`), or for nolintlint itself, which would hide a malformed directive.
+
+golangci-lint reads directives loosely (extra slashes and spaces, any letter
+case, Unicode case folding, a junk tail after the list), and every loose form
+is a way past a check that tries to read them the same way. So this script
+does not try. It accepts exactly one spelling and rejects everything else
+that looks like a directive:
+
+    //nolint:name[,name...] // reason
+
+with lower-case ASCII names and no spaces before the reason's `//`. Two more
+ways around the rules are rejected: revive's own `//revive:disable` and
+`//revive:enable` comments, and `//line` and `/*line` directives, which move
+reported positions and make funlen miscount.
+
+Generated files are skipped, because golangci-lint does not lint them either
+(.golangci.yml, `generated: strict`): the standard "// Code generated ... DO
+NOT EDIT." line comment must come before the package clause. When in doubt
+(a block comment, byte-order mark or carriage return before the package
+clause) the file is checked.
+
+Usage: check_nolint.py FILE...   (run by `just lint` on every Go file)
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+
+FORBIDDEN = {"funlen", "revive", "gocritic", "all", "nolintlint"}
+# Anything golangci-lint could take for a directive: it strips every leading
+# slash and space before looking for "nolint".
+NOLINT = re.compile(r"//[/\s]*nolint", re.IGNORECASE)
+# The one accepted spelling, anchored where NOLINT matched.
+CANONICAL = re.compile(r"//nolint:([a-z0-9]+(?:,[a-z0-9]+)*) // \S")
+REVIVE = re.compile(r"//[/\s]*revive\s*:", re.IGNORECASE)
+# The compiler honours //line only at the start of a line and /*line anywhere.
+LINE = re.compile(r"^//line |/\*line ")
+GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")
+
+
+def is_generated(text: str) -> bool:
+    """True if `text` has the generated-code header before its package clause.
+
+    A block comment before the package clause could be hiding the header from
+    the compiler's point of view, so such a file counts as hand-written.
+    """
+    header = False
+    # Only "\n" ends a line in Go; str.splitlines() would also split on
+    # characters such as U+2028 that Go treats as part of a comment.
+    for line in text.split("\n"):
+        if re.match(r"package\s", line):
+            return header
+        if "/*" in line or "\r" in line or "\ufeff" in line:
+            return False
+        header = header or bool(GENERATED.match(line))
+    return False
+
+
+def violations(text: str) -> list[tuple[int, str]]:
+    """Return (line number, reason) for each forbidden directive in `text`."""
+    if is_generated(text):
+        return []
+    found = []
+    for number, line in enumerate(text.split("\n"), start=1):
+        # Go drops carriage returns from line comments before tools see them.
+        line = line.replace("\r", "")
+        for match in NOLINT.finditer(line):
+            canonical = CANONICAL.match(line, match.start())
+            if not canonical:
+                found.append((number, "write //nolint:name[,name] // reason exactly"))
+                continue
+            # golangci-lint takes any list that begins with "all" as "all".
+            names = {"all" if n.startswith("all") else n for n in canonical.group(1).split(",")}
+            for name in sorted(names & FORBIDDEN):
+                found.append((number, f"//nolint:{name} is not allowed"))
+        if REVIVE.search(line):
+            found.append((number, "//revive: directives are not allowed"))
+        if LINE.search(line):
+            found.append((number, "line directives are not allowed in hand-written code"))
+    return found
+
+
+def main(paths: list[str]) -> int:
+    failed = False
+    for path in paths:
+        with open(path, encoding="utf-8") as handle:
+            for number, reason in violations(handle.read()):
+                print(f"{path}:{number}: {reason} (fix the code instead)", file=sys.stderr)
+                failed = True
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

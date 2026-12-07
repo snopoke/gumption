@@ -11,7 +11,7 @@ default:
     @just --list
 
 # Run every verification step. Must stay green on main.
-check: harness fmt-check build vet test
+check: harness fmt-check build vet lint lint-canaries test
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
@@ -49,6 +49,36 @@ build:
 
 vet:
     go vet ./...
+
+# Strict lint preset (.golangci.yml): errcheck, gosec, exhaustive switches, no
+# naked goroutines outside internal/platform, functions over 80 lines, files
+# over 500 lines. scripts/check_nolint.py rejects //nolint for the size and
+# goroutine rules. A golangci-lint warning (unknown linter, bad config) fails.
+lint:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # golangci-lint's cache does not notice a change to the ruleguard rules,
+    # so give each version of the lint config its own cache.
+    key="$(cat .golangci.yml tools/ruleguard/rules.go | sha256sum | cut -c1-16)"
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/gumption-golangci-lint"
+    export GOLANGCI_LINT_CACHE="$cache/$key"
+    mkdir -p "$GOLANGCI_LINT_CACHE"
+    find "$cache" -mindepth 1 -maxdepth 1 ! -name "$key" -exec rm -rf {} +
+    status=0
+    out="$(golangci-lint run ./... 2>&1)" || status=$?
+    printf '%s\n' "$out"
+    if grep -Eq 'level=(warning|error)' <<<"$out"; then
+      echo "lint: golangci-lint reported a warning or error (above)" >&2
+      exit 1
+    fi
+    [ "$status" -eq 0 ] || exit "$status"
+    mapfile -d '' files < <({{just_executable()}} _go-files)
+    [ "${#files[@]}" -eq 0 ] && exit 0
+    python3 scripts/check_nolint.py "${files[@]}"
+
+# Prove each lint rule still fires, on throwaway files outside the repo.
+lint-canaries:
+    python3 scripts/lint_canaries.py
 
 test:
     go test ./...

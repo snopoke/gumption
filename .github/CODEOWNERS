@@ -14,6 +14,7 @@
 # Architecture rules, lint, CI
 /.go-arch-lint.yml          @snopoke
 /.golangci.yml              @snopoke
+/tools/ruleguard/           @snopoke
 /web/.dependency-cruiser.*  @snopoke
 /.github/                   @snopoke
 

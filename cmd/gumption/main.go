@@ -32,20 +32,27 @@ func main() {
 
 // run executes one CLI invocation and returns the process exit code.
 func run(args []string, stdout, stderr io.Writer) int {
+	out, text, code := dispatch(args, stdout, stderr)
+	if _, err := io.WriteString(out, text); err != nil {
+		// Nowhere left to report it: the output stream itself failed.
+		return 1
+	}
+	return code
+}
+
+// dispatch picks the command: what to print, to which stream, and the exit
+// code to return once it is printed.
+func dispatch(args []string, stdout, stderr io.Writer) (out io.Writer, text string, code int) {
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
-		return 2
+		return stderr, usage, 2
 	}
 	switch args[0] {
 	case "version", "--version", "-v":
-		fmt.Fprintln(stdout, versionString())
-		return 0
+		return stdout, versionString() + "\n", 0
 	case "help", "--help", "-h":
-		fmt.Fprint(stdout, usage)
-		return 0
+		return stdout, usage, 0
 	default:
-		fmt.Fprintf(stderr, "gumption: unknown command %q\n\n%s", args[0], usage)
-		return 2
+		return stderr, fmt.Sprintf("gumption: unknown command %q\n\n%s", args[0], usage), 2
 	}
 }
 
