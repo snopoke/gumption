@@ -24,8 +24,8 @@ implements one adds its test and names it here.
 Design cell: `platform`.
 
 Enforced by `.go-arch-lint.yml` (components `domain` and `domain-impl`):
-- `internal/domain` (the port) may import: `internal/platform`.
-- `internal/domain/...` (implementations) may import the port plus the same list.
+- `internal/domain` (the port) may import: `internal/platform`; and itself, from an external test package (`domain_test`).
+- `internal/domain/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: none, in the port or in implementations.
 
 Changing this list changes `docs/design.md` and `.go-arch-lint.yml`, both

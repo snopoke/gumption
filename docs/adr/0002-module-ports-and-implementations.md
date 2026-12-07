@@ -22,25 +22,34 @@ adapter, and the port-versus-adapter rule could not be enforced.
 2. Implementations (adapters, built-in plugins, generated code, services)
    live in subpackages `internal/<m>/<sub>/...`.
 3. `.go-arch-lint.yml` has two components per module: `<m>` (the root
-   package) and `<m>-impl` (`internal/<m>/**`). Where the design cell names a
-   module, the rule allows that module's port only. An implementation may
-   import its own module (port and sibling implementations) plus the ports its
-   design cell names. No module imports another module's implementation;
-   `cmd/gumption` wires implementations together.
-4. The design's "`api`: service ports only" means the ports of `ingest`,
+   package) and `<m>-impl` (`internal/<m>/**`). Every module the design cell
+   names is read as that module's port only, whether the cell says
+   "`metastore` port" or just "`query`" or "`domain`". This is narrower than
+   the design's wording, which qualifies some names with "port" and not
+   others; it means no module ever imports another module's implementation.
+   A port may also import itself, so that its external test package
+   (`<m>_test`) can import it. An implementation may import its own module
+   (port and every other implementation package) plus the ports its design
+   cell names. `cmd/gumption` wires implementations together.
+4. Every Go file is checked, test files included: `.go-arch-lint.yml` has no
+   `exclude` or `excludeFiles`, and `scripts/arch_canaries.py` rejects both.
+5. The design's "`api`: service ports only" means the ports of `ingest`,
    `query`, `identity`, `alerting`, `notify` and `probes`
    (`API_SERVICE_PORTS` in `scripts/arch_canaries.py`), not the store ports
-   `eventstore` and `metastore`.
-5. Third-party modules: none in `platform` ("stdlib only") or `domain` ("pure
-   code, no I/O"); allowed in every other module, port or implementation. The
+   `eventstore` and `metastore`. "`ingest` sink" (the `probes` cell) is read
+   as the `ingest` port, where the `EventSink` interface lives.
+6. Third-party modules: none in `platform` ("stdlib only") or `domain` (read
+   from its Owns cell, "pure code, no I/O"; its May-import cell names only
+   `platform`); allowed in every other module, port or implementation. The
    build-tagged lint rules under `tools/` may use only the ruleguard DSL.
-6. A Go file outside every component fails `just arch`, so a new module, a
+7. A Go file outside every component fails `just arch`, so a new module, a
    `plugins/` directory or a new command needs an entry in the human-owned
    `.go-arch-lint.yml` first.
-7. `scripts/arch_canaries.py` (in `just check`) reads the design table, runs
-   the real config on a generated module in which every package imports every
-   other one, and fails unless the reported violations are exactly the ones
-   the table predicts.
+8. `scripts/arch_canaries.py` (in `just check`) reads the design table, runs
+   the real config on a generated module in which every package (a port, an
+   implementation and a nested implementation per module, each with an
+   external test file) imports every other one, and fails unless the
+   reported violations are exactly the ones the table predicts.
 
 ## Consequences
 - The port-versus-adapter distinction in the design is enforced by CI.

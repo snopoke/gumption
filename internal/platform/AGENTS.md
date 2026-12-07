@@ -24,8 +24,8 @@ implements one adds its test and names it here.
 Design cell: Go standard library only.
 
 Enforced by `.go-arch-lint.yml` (components `platform` and `platform-impl`):
-- `internal/platform` (the port) may import: nothing.
-- `internal/platform/...` (implementations) may import the port plus the same list.
+- `internal/platform` (the port) may import nothing but itself, from an external test package (`platform_test`).
+- `internal/platform/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: none, in the port or in implementations.
 
 Changing this list changes `docs/design.md` and `.go-arch-lint.yml`, both

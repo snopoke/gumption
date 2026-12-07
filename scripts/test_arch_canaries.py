@@ -73,25 +73,37 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(ac.compare(self.rules, payload(self.want)), [])
 
     def test_domain_importing_ingest_is_expected(self):
-        self.assertIn(("/internal/domain/port.go", ac.port_pkg("ingest")), self.want)
+        self.assertIn(("/internal/domain/domain.go", ac.port_pkg("ingest")), self.want)
 
     def test_adapters_only_from_own_module(self):
-        self.assertIn(("/internal/api/port.go", ac.impl_pkg("ingest")), self.want)
-        self.assertIn(("/internal/ingest/port.go", ac.impl_pkg("ingest")), self.want)
+        self.assertIn(("/internal/api/api.go", ac.impl_pkg("ingest")), self.want)
+        self.assertIn(("/internal/ingest/ingest.go", ac.impl_pkg("ingest")), self.want)
         self.assertNotIn(("/internal/ingest/impl/impl.go", ac.port_pkg("ingest")), self.want)
+
+    def test_external_test_may_import_own_port_only(self):
+        f = "/internal/domain/domain_ext_test.go"
+        self.assertNotIn((f, ac.port_pkg("domain")), self.want)
+        self.assertIn((f, ac.impl_pkg("domain")), self.want)
+        self.assertIn((f, ac.port_pkg("ingest")), self.want)
+
+    def test_nested_subpackages_are_checked(self):
+        nested = f"{ac.MODULE_PATH}/internal/ingest/adapter/nested"
+        self.assertIn(("/internal/api/api.go", nested), self.want)
+        self.assertIn(("/internal/domain/adapter/nested/nested_ext_test.go", ac.port_pkg("ingest")), self.want)
+        self.assertNotIn(("/internal/ingest/impl/impl.go", nested), self.want)
 
     def test_missing_violation_is_too_loose(self):
         got = set(self.want)
-        got.discard(("/internal/domain/port.go", ac.port_pkg("ingest")))
+        got.discard(("/internal/domain/domain.go", ac.port_pkg("ingest")))
         problems = ac.compare(self.rules, payload(got))
         self.assertEqual(len(problems), 1)
-        self.assertIn("too loose: /internal/domain/port.go", problems[0])
+        self.assertIn("too loose: /internal/domain/domain.go", problems[0])
 
     def test_extra_violation_is_too_strict(self):
-        got = self.want | {("/internal/query/port.go", ac.port_pkg("eventstore"))}
+        got = self.want | {("/internal/query/query.go", ac.port_pkg("eventstore"))}
         problems = ac.compare(self.rules, payload(got))
         self.assertEqual(len(problems), 1)
-        self.assertIn("too strict: /internal/query/port.go", problems[0])
+        self.assertIn("too strict: /internal/query/query.go", problems[0])
 
     def test_unmapped_file_must_be_reported(self):
         problems = ac.compare(self.rules, payload(self.want, unmatched=ac.UNMAPPED[:1]))
@@ -100,6 +112,17 @@ class CompareTest(unittest.TestCase):
     def test_omitted_and_execution_warnings_fail(self):
         self.assertTrue(ac.compare(self.rules, payload(self.want, OmittedCount=3)))
         self.assertTrue(ac.compare(self.rules, payload(self.want, ExecutionWarnings=["x"])))
+
+
+class ConfigProblemsTest(unittest.TestCase):
+    def test_real_config_is_clean(self):
+        self.assertEqual(ac.config_problems((REPO / ".go-arch-lint.yml").read_text()), [])
+
+    def test_exclude_keys_are_rejected(self):
+        problems = ac.config_problems("version: 3\nexcludeFiles:\n  - x\nexclude: [a]\n")
+        self.assertEqual(len(problems), 2)
+        self.assertIn("'excludeFiles' is not allowed", problems[0])
+        self.assertIn("'exclude' is not allowed", problems[1])
 
 
 class ModuleDirsTest(unittest.TestCase):

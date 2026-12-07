@@ -6,7 +6,8 @@
 # Each module has two components:
 #   <m>       internal/<m>      the port (port.go and its package)
 #   <m>-impl  internal/<m>/**   implementations: adapters, plugins, generated code
-# A port may import the ports its design cell names. An implementation may
+# A port may import the ports its design cell names, and itself (so that an
+# external test package, <m>_test, can import <m>). An implementation may
 # import its own module (port and other implementation packages) plus the
 # same ports; go-arch-lint does not allow a component to import itself unless
 # it is listed. Nothing imports another module's
@@ -17,12 +18,15 @@
 # internal/<m>/** also matches the root package. go-arch-lint gives a file to
 # the matching component with the fewest files, and on a tie (a module with no
 # subpackage yet) to the longer name, <m>-impl. That is harmless: <m>-impl
-# allows exactly what <m> allows plus <m> itself, which Go forbids anyway.
+# allows what <m> allows plus <m>'s own subpackages, and there are none yet.
 # Imports are checked by target path, so another module that may use the <m>
 # port can import internal/<m> but never internal/<m>/<sub>.
 #
 # A Go file outside every component fails the check, so a new module, a
 # plugins/ directory or a new command needs an entry here first.
+#
+# No exclude or excludeFiles: every Go file, tests included, is checked
+# (scripts/arch_canaries.py rejects both keys).
 #
 # This file is human-owned (.github/CODEOWNERS). Never add an allowance or an
 # exclusion to get a change through: propose an ADR.
@@ -64,73 +68,74 @@ components:
 
 deps:
   # platform: stdlib only
-  # (no entry for the platform port: it may import nothing)
+  platform:
+    mayDependOn: [platform]
   platform-impl:
     mayDependOn: [platform, platform-impl]
   # domain: `platform`
   domain:
-    mayDependOn: [platform]
+    mayDependOn: [domain, platform]
   domain-impl:
     mayDependOn: [domain, domain-impl, platform]
   # ingest: `domain`, `eventstore` port, `metastore` port
   ingest:
-    mayDependOn: [domain, eventstore, metastore]
+    mayDependOn: [ingest, domain, eventstore, metastore]
     anyVendorDeps: true
   ingest-impl:
     mayDependOn: [ingest, ingest-impl, domain, eventstore, metastore]
     anyVendorDeps: true
   # eventstore: `domain`
   eventstore:
-    mayDependOn: [domain]
+    mayDependOn: [eventstore, domain]
     anyVendorDeps: true
   eventstore-impl:
     mayDependOn: [eventstore, eventstore-impl, domain]
     anyVendorDeps: true
   # metastore: `domain`
   metastore:
-    mayDependOn: [domain]
+    mayDependOn: [metastore, domain]
     anyVendorDeps: true
   metastore-impl:
     mayDependOn: [metastore, metastore-impl, domain]
     anyVendorDeps: true
   # query: `domain`, `eventstore` port
   query:
-    mayDependOn: [domain, eventstore]
+    mayDependOn: [query, domain, eventstore]
     anyVendorDeps: true
   query-impl:
     mayDependOn: [query, query-impl, domain, eventstore]
     anyVendorDeps: true
   # identity: `domain`, `metastore` port
   identity:
-    mayDependOn: [domain, metastore]
+    mayDependOn: [identity, domain, metastore]
     anyVendorDeps: true
   identity-impl:
     mayDependOn: [identity, identity-impl, domain, metastore]
     anyVendorDeps: true
   # alerting: `domain`, `query`, `metastore` port, `notify` port
   alerting:
-    mayDependOn: [domain, query, metastore, notify]
+    mayDependOn: [alerting, domain, query, metastore, notify]
     anyVendorDeps: true
   alerting-impl:
     mayDependOn: [alerting, alerting-impl, domain, query, metastore, notify]
     anyVendorDeps: true
   # notify: `domain`
   notify:
-    mayDependOn: [domain]
+    mayDependOn: [notify, domain]
     anyVendorDeps: true
   notify-impl:
     mayDependOn: [notify, notify-impl, domain]
     anyVendorDeps: true
   # probes: `domain`, `ingest` sink
   probes:
-    mayDependOn: [domain, ingest]
+    mayDependOn: [probes, domain, ingest]
     anyVendorDeps: true
   probes-impl:
     mayDependOn: [probes, probes-impl, domain, ingest]
     anyVendorDeps: true
   # api: service ports only, never adapters
   api:
-    mayDependOn: [ingest, query, identity, alerting, notify, probes]
+    mayDependOn: [api, ingest, query, identity, alerting, notify, probes]
     anyVendorDeps: true
   api-impl:
     mayDependOn: [api, api-impl, ingest, query, identity, alerting, notify, probes]

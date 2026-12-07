@@ -23,8 +23,8 @@ implements one adds its test and names it here.
 Design cell: `domain`.
 
 Enforced by `.go-arch-lint.yml` (components `notify` and `notify-impl`):
-- `internal/notify` (the port) may import: `internal/domain`.
-- `internal/notify/...` (implementations) may import the port plus the same list.
+- `internal/notify` (the port) may import: `internal/domain`; and itself, from an external test package (`notify_test`).
+- `internal/notify/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 
 Changing this list changes `docs/design.md` and `.go-arch-lint.yml`, both

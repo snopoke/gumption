@@ -23,8 +23,8 @@ implements one adds its test and names it here.
 Design cell: `domain`.
 
 Enforced by `.go-arch-lint.yml` (components `eventstore` and `eventstore-impl`):
-- `internal/eventstore` (the port) may import: `internal/domain`.
-- `internal/eventstore/...` (implementations) may import the port plus the same list.
+- `internal/eventstore` (the port) may import: `internal/domain`; and itself, from an external test package (`eventstore_test`).
+- `internal/eventstore/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 
 Changing this list changes `docs/design.md` and `.go-arch-lint.yml`, both

@@ -93,14 +93,6 @@ def parse_design(text: str) -> Rules:
     return Rules(deps, frozenset(vendor_free))
 
 
-def port_file(m: str) -> str:
-    return f"/internal/{m}/port.go"
-
-
-def impl_file(m: str) -> str:
-    return f"/internal/{m}/impl/impl.go"
-
-
 def port_pkg(m: str) -> str:
     return f"{MODULE_PATH}/internal/{m}"
 
@@ -109,27 +101,50 @@ def impl_pkg(m: str) -> str:
     return f"{MODULE_PATH}/internal/{m}/impl"
 
 
+# Packages of each module in the matrix: the port (root), an implementation
+# one level down and one nested two levels down.
+SUBPACKAGES = ("", "/impl", "/adapter/nested")
+
+
+def module_pkgs(m: str) -> list[str]:
+    return [f"{MODULE_PATH}/internal/{m}{sub}" for sub in SUBPACKAGES]
+
+
 def matrix_imports(rules: Rules) -> dict[str, list[str]]:
-    """File path -> imports, for the throwaway module."""
-    every = [p for m in rules.modules for p in (port_pkg(m), impl_pkg(m))]
+    """File path -> imports, for the throwaway module.
+
+    Every package gets a source file that imports every other package of the
+    matrix, and an external test file (package <name>_test) that also imports
+    its own package, so test files are checked too.
+    """
+    every = [p for m in rules.modules for p in module_pkgs(m)]
     files: dict[str, list[str]] = {}
     for m in rules.modules:
-        files[port_file(m)] = [p for p in every if p != port_pkg(m)] + [VENDOR_IMPORT]
-        files[impl_file(m)] = [p for p in every if p != impl_pkg(m)] + [VENDOR_IMPORT]
+        for sub in SUBPACKAGES:
+            pkg = f"{MODULE_PATH}/internal/{m}{sub}"
+            name = (sub or "/" + m).rsplit("/", 1)[1]
+            files[f"/internal/{m}{sub}/{name}.go"] = [p for p in every if p != pkg] + [VENDOR_IMPORT]
+            files[f"/internal/{m}{sub}/{name}_ext_test.go"] = every + [VENDOR_IMPORT]
     files["/cmd/gumption/main.go"] = every + [VENDOR_IMPORT]
     return files
 
 
 def expected_violations(rules: Rules) -> set[tuple[str, str]]:
-    """(file, import) pairs the design forbids in the matrix module."""
+    """(file, import) pairs the design forbids in the matrix module.
+
+    A file in internal/<m> (the port) may import its own port and the ports
+    its design cell names. A file in a subpackage of internal/<m> (an
+    implementation) may import any package of its own module and those ports.
+    """
     out: set[tuple[str, str]] = set()
     for path, imports in matrix_imports(rules).items():
         if path.startswith("/cmd/"):
             continue
-        m = path.split("/")[2]
-        allowed = {port_pkg(d) for d in rules.deps[m]}
-        if path == impl_file(m):
-            allowed.add(port_pkg(m))
+        parts = path.split("/")
+        m = parts[2]
+        allowed = {port_pkg(d) for d in rules.deps[m]} | {port_pkg(m)}
+        if len(parts) > 4:
+            allowed |= set(module_pkgs(m))
         for imp in imports:
             if imp == VENDOR_IMPORT:
                 if m in rules.vendor_free:
@@ -139,11 +154,23 @@ def expected_violations(rules: Rules) -> set[tuple[str, str]]:
     return out
 
 
+# go-arch-lint keys that take files out of the check.
+EXCLUDE_KEY = re.compile(r"(?m)^\s*(exclude|excludeFiles)\s*:")
+
+
+def config_problems(config: str) -> list[str]:
+    """Problems in the config text that the matrix cannot see."""
+    return [f".go-arch-lint.yml: '{k}' is not allowed: every Go file, tests included, is checked"
+            for k in EXCLUDE_KEY.findall(config)]
+
+
 UNMAPPED = ("/internal/newmodule/x.go", "/plugins/notifier/example/x.go")
 
 
 def go_source(path: str, imports: list[str]) -> str:
     pkg = Path(path).parent.name
+    if path.endswith("_test.go"):
+        pkg += "_test"
     if path.startswith("/cmd/"):
         pkg = "main"
     lines = [f"package {pkg}", ""] + [f'import _ "{i}"' for i in imports]
@@ -221,6 +248,7 @@ def module_dirs_match(rules: Rules, root: Path) -> list[str]:
 def main() -> int:
     rules = parse_design((ROOT / "docs" / "design.md").read_text())
     problems = module_dirs_match(rules, ROOT)
+    problems += config_problems((ROOT / ".go-arch-lint.yml").read_text())
     with tempfile.TemporaryDirectory(prefix="arch-canaries-") as d:
         tmp = Path(d)
         build_tree(tmp, rules)
