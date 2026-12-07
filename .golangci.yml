@@ -6,9 +6,15 @@
 # change a rule here, change its canary in the same PR. The other linters
 # below have no canary.
 #
-# funlen, revive and gocritic findings must not be suppressed:
+# //nolint:name // reason is the only way to silence a finding, and funlen,
+# revive and gocritic findings must not be silenced at all:
 # scripts/check_nolint.py (part of `just lint`) rejects //nolint for them,
-# //revive: comments and line directives.
+# every other spelling of //nolint, the linters' own suppression comments
+# (#nosec, //gosec:, //exhaustive:, //lint:, //revive:) and line directives.
+# gosec is also told to ignore its own comments (below).
+#
+# `just lint` passes --config .golangci.yml, so another .golangci.* file
+# cannot shadow this one.
 #
 # This file is human-owned (.github/CODEOWNERS). Never loosen a rule, add an
 # exclusion, or raise a limit to get a change through; fix the code.
@@ -64,6 +70,12 @@ linters:
           # Custom rules. Human-owned like this file.
           rules: "${base-path}/tools/ruleguard/rules.go"
           failOn: all
+    gosec:
+      config:
+        global:
+          # Ignore #nosec and //gosec:disable comments: a gosec finding is
+          # fixed, or silenced with //nolint:gosec // reason.
+          nosec: true
     govet:
       enable-all: true
       disable:
