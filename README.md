@@ -30,9 +30,15 @@ just --list                   # all recipes
 `just check` includes `just lint`: golangci-lint with the strict preset in
 [`.golangci.yml`](.golangci.yml). Beyond the standard linters it fails on
 unchecked errors, gosec findings, non-exhaustive enum switches, `go`
-statements outside `internal/platform` (and tests), functions whose body is
-over 80 lines, and files over 500 lines. A `//nolint` must name its linter and
-give a reason. `just lint-canaries` proves each of those rules still fires;
-when a rule changes, its canary in `scripts/lint_canaries.py` changes with it.
+statements outside `internal/platform` (tests may use them), functions and
+function literals over 80 lines, and files over 500 lines. Function length is
+counted the way funlen counts it: the lines between the braces. A `//nolint`
+must name its linter and give a reason, and the size and goroutine rules
+(`funlen`, `revive`, `gocritic`) cannot be suppressed at all. Files with the
+standard `Code generated ... DO NOT EDIT.` header are not linted.
+
+`just lint-canaries` runs the real config against throwaway files, one per
+rule the design names, and fails if a rule stops firing or a limit moves.
+When a rule changes, its canary in `scripts/lint_canaries.py` changes with it.
 
 If mise is not activated in your shell, prefix commands with `mise exec --`.

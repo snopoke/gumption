@@ -3,7 +3,11 @@
 #
 # Every rule the design names has a canary in scripts/lint_canaries.py that
 # proves it still fires (and that its limits sit exactly where stated). If you
-# change a rule here, change its canary in the same PR.
+# change a rule here, change its canary in the same PR. The other linters
+# below have no canary.
+#
+# funlen, revive and gocritic findings cannot be suppressed with //nolint:
+# scripts/check_nolint.py (part of `just lint`) rejects that.
 #
 # This file is human-owned (.github/CODEOWNERS). Never loosen a rule, add an
 # exclusion, or raise a limit to get a change through; fix the code.
@@ -20,8 +24,8 @@ linters:
     - exhaustive
     - funlen # functions over 80 lines
     - revive # only for file-length-limit: files over 500 lines
-    - gocritic # default checks, plus ruleguard for "no naked goroutines"
-    # Further bug-finders; no style-only linters.
+    - gocritic # default checks, plus ruleguard: naked goroutines, long func literals
+    # Further bug-finders.
     - bodyclose
     - contextcheck
     - copyloopvar
@@ -56,7 +60,7 @@ linters:
         - ruleguard
       settings:
         ruleguard:
-          # Custom rules: no naked goroutines. Human-owned like this file.
+          # Custom rules. Human-owned like this file.
           rules: "${base-path}/tools/ruleguard/rules.go"
           failOn: all
     govet:

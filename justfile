@@ -52,9 +52,14 @@ vet:
 
 # Strict lint preset (.golangci.yml): errcheck, gosec, exhaustive switches, no
 # naked goroutines outside internal/platform, functions over 80 lines, files
-# over 500 lines.
+# over 500 lines. The size and goroutine rules cannot be //nolint-ed.
 lint:
+    #!/usr/bin/env bash
+    set -euo pipefail
     golangci-lint run ./...
+    mapfile -d '' files < <({{just_executable()}} _go-files)
+    [ "${#files[@]}" -eq 0 ] && exit 0
+    python3 scripts/check_nolint.py "${files[@]}"
 
 # Prove each lint rule still fires, on throwaway files outside the repo.
 lint-canaries:

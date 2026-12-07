@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Prove that every rule in .golangci.yml still fires.
 
+Covers the rules docs/design.md names (errcheck, gosec, exhaustive, naked
+goroutines, size limits) plus nolintlint and gofmt; the other bug-finding
+linters in the config have no canary.
+
 A lint rule that silently stops firing (a typo in the config, a renamed
 setting, a linter dropped by an upgrade) looks exactly like clean code. This
 script builds a throwaway Go module outside the repository, copies the real
@@ -54,6 +58,12 @@ def file_with_lines(package: str, lines: int) -> str:
     out = head + "".join(f"\tV{i:04d} = 0\n" for i in range(count)) + tail
     assert out.count("\n") == lines, (out.count("\n"), lines)
     return out
+
+
+def func_literal_with_body_lines(name: str, lines: int) -> str:
+    """A package-level function literal whose body has `lines` lines."""
+    body = "\tx := 0\n" + "\tx++\n" * (lines - 2) + "\treturn x\n"
+    return f"// {name} is a canary.\nvar {name} = func() int {{\n{body}}}\n"
 
 
 GOROUTINE = """package {package}
@@ -112,6 +122,25 @@ CASES = [
         frozenset(),
     ),
     Case(
+        "naked goroutine in a sibling of internal/platform",
+        "internal/platformx/a.go",
+        GOROUTINE.format(package="platformx"),
+        frozenset({"gocritic"}),
+    ),
+    Case(
+        "naked goroutine in another tree's internal/platform",
+        "plugins/canary/internal/platform/a.go",
+        GOROUTINE.format(package="platform"),
+        frozenset({"gocritic"}),
+    ),
+    Case(
+        "errcheck applies to test files",
+        "internal/canaryerrcheck/a_test.go",
+        'package canaryerrcheck\n\nimport (\n\t"os"\n\t"testing"\n)\n\n'
+        'func TestRemove(t *testing.T) {\n\t_ = os.Remove(t.Name())\n}\n',
+        frozenset({"errcheck"}),
+    ),
+    Case(
         "control: goroutine in a test file",
         "internal/canarygoroutine/a_test.go",
         'package canarygoroutine\n\nimport "testing"\n\n'
@@ -129,6 +158,31 @@ CASES = [
         "control: function with an 80-line body",
         "internal/canaryfunlen80/a.go",
         "package canaryfunlen80\n\n" + func_with_body_lines("F", 80),
+        frozenset(),
+    ),
+    Case(
+        "funlen applies to cmd/: main with an 81-line body",
+        "cmd/canarycmd/main.go",
+        "package main\n\nfunc main() {\n\tx := 0\n" + "\tx++\n" * 79 + "\t_ = x\n}\n",
+        frozenset({"funlen"}),
+    ),
+    Case(
+        "funlen applies to test files: test with an 81-line body",
+        "internal/canaryfunlen80/a_test.go",
+        'package canaryfunlen80\n\nimport "testing"\n\nfunc TestLong(t *testing.T) {\n'
+        + "\tt.Helper()\n" * 81 + "}\n",
+        frozenset({"funlen"}),
+    ),
+    Case(
+        "function literal with an 81-line body",
+        "internal/canaryfunclit81/a.go",
+        "package canaryfunclit81\n\n" + func_literal_with_body_lines("F", 81),
+        frozenset({"gocritic"}),
+    ),
+    Case(
+        "control: function literal with an 80-line body",
+        "internal/canaryfunclit80/a.go",
+        "package canaryfunclit80\n\n" + func_literal_with_body_lines("F", 80),
         frozenset(),
     ),
     Case(
@@ -172,9 +226,11 @@ def run_lint(module: Path) -> dict[str, set[str]]:
          "--output.text.path=stderr", "./..."],
         cwd=module, capture_output=True, text=True, check=False,
     )
-    # 0 = no issues, 1 = issues found. Anything else means lint did not run.
-    if proc.returncode not in (0, 1):
-        raise RuntimeError(f"golangci-lint exited {proc.returncode}:\n{proc.stderr}")
+    # The canaries must make lint exit 1 ("issues found"), the code `just lint`
+    # relies on. 0 means findings no longer fail the run; anything else means
+    # lint did not run.
+    if proc.returncode != 1:
+        raise RuntimeError(f"golangci-lint exited {proc.returncode}, want 1:\n{proc.stderr}")
     if "level=warning" in proc.stderr or "level=error" in proc.stderr:
         raise RuntimeError(f"golangci-lint reported a problem:\n{proc.stderr}")
     found: dict[str, set[str]] = {}
