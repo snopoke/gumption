@@ -43,7 +43,8 @@ adapter, and the port-versus-adapter rule could not be enforced.
 6. Third-party modules: none in `platform` ("stdlib only") or `domain` (read
    from its Owns cell, "pure code, no I/O"; its May-import cell names only
    `platform`); allowed in every other module, port or implementation. The
-   build-tagged lint rules under `tools/` may use only the ruleguard DSL.
+   build-tagged lint rules under `tools/` may use only the ruleguard DSL, and
+   the `cmd` component covers only `cmd/gumption/`.
 7. A Go file outside every component fails `just arch`, so a new module, a
    `plugins/` directory or a new command needs an entry in the human-owned
    `.go-arch-lint.yml` first.

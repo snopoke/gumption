@@ -63,7 +63,9 @@ components:
   probes-impl: { in: internal/probes/** }
   api: { in: internal/api }
   api-impl: { in: internal/api/** }
-  cmd: { in: cmd/** }
+  # Only the single binary (design: one Go binary); another command needs
+  # its own component.
+  cmd: { in: cmd/gumption/** }
   # Lint rules (build tag ruleguard), loaded by golangci-lint, never built.
   lint-rules: { in: tools/** }
 

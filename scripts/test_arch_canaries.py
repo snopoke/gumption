@@ -92,6 +92,16 @@ class CompareTest(unittest.TestCase):
         self.assertIn(("/internal/domain/adapter/nested/nested_ext_test.go", ac.port_pkg("ingest")), self.want)
         self.assertNotIn(("/internal/ingest/impl/impl.go", nested), self.want)
 
+    def test_lint_rules_may_import_no_module_or_vendor(self):
+        tools = {(f, i) for f, i in self.want if f == ac.TOOLS_FILE}
+        self.assertEqual(len(tools), 3)
+        self.assertIn((ac.TOOLS_FILE, ac.VENDOR_IMPORT), tools)
+
+    def test_second_command_must_be_unmapped(self):
+        self.assertIn("/cmd/other/main.go", ac.UNMAPPED)
+        problems = ac.compare(self.rules, payload(self.want, unmatched=ac.UNMAPPED[:2]))
+        self.assertTrue(any("not reported: /cmd/other/main.go" in p for p in problems), problems)
+
     def test_missing_violation_is_too_loose(self):
         got = set(self.want)
         got.discard(("/internal/domain/domain.go", ac.port_pkg("ingest")))

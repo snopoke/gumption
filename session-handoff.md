@@ -17,6 +17,7 @@
 - Unverified path: deep scan (`allow.deepScan`) runs on the real tree only. The canary matrix has import cycles, so it runs with deep scan off.
 - Risk for the next session:
   - PR #23 touches human-owned paths (`.go-arch-lint.yml`, `docs/adr/`, `scripts/check_harness.py`, `internal/identity/`), so the owner merges it. If it is still open, check it for the owner's review comments first and address them on this branch.
+  - For m0-014: `allow.deepScan: true` in `.go-arch-lint.yml` makes `just arch` abort ("build constraints exclude all Go files", "deep scan requires fully type-checked code") on any package whose Go files are all behind a build tag or another GOOS. `tools/ruleguard` has `deepScan: false` for that reason. Expect this when adding tagged canaries.
   - Read D-011 (#22) for an answer. If the answer is B or C, add `commonComponents` to `.go-arch-lint.yml`, update the canary expectations and `docs/design.md` (both human-owned), then update the module `AGENTS.md` files.
 
 ## Next Best Step

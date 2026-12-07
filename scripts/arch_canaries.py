@@ -101,6 +101,9 @@ def impl_pkg(m: str) -> str:
     return f"{MODULE_PATH}/internal/{m}/impl"
 
 
+TOOLS_FILE = "/tools/extra/extra.go"
+
+
 # Packages of each module in the matrix: the port (root), an implementation
 # one level down and one nested two levels down.
 SUBPACKAGES = ("", "/impl", "/adapter/nested")
@@ -126,6 +129,8 @@ def matrix_imports(rules: Rules) -> dict[str, list[str]]:
             files[f"/internal/{m}{sub}/{name}.go"] = [p for p in every if p != pkg] + [VENDOR_IMPORT]
             files[f"/internal/{m}{sub}/{name}_ext_test.go"] = every + [VENDOR_IMPORT]
     files["/cmd/gumption/main.go"] = every + [VENDOR_IMPORT]
+    # Lint rules (tools/) may import only the ruleguard DSL.
+    files[TOOLS_FILE] = [port_pkg(rules.modules[0]), impl_pkg(rules.modules[-1]), VENDOR_IMPORT]
     return files
 
 
@@ -139,6 +144,9 @@ def expected_violations(rules: Rules) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
     for path, imports in matrix_imports(rules).items():
         if path.startswith("/cmd/"):
+            continue
+        if path == TOOLS_FILE:
+            out |= {(path, imp) for imp in imports}
             continue
         parts = path.split("/")
         m = parts[2]
@@ -178,7 +186,7 @@ def config_problems(config: str) -> list[str]:
     return problems
 
 
-UNMAPPED = ("/internal/newmodule/x.go", "/plugins/notifier/example/x.go")
+UNMAPPED = ("/internal/newmodule/x.go", "/plugins/notifier/example/x.go", "/cmd/other/main.go")
 
 
 def go_source(path: str, imports: list[str]) -> str:

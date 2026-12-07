@@ -134,7 +134,7 @@
       "evidence": [
         "PR https://github.com/snopoke/gumption/pull/23; CI verify green on 2b2ff16: https://github.com/snopoke/gumption/actions/runs/47856993001 (also f44ccb4, 5e1b190). Reviewer Accept in round 3 (recorded in the PR).",
         "Skeletons: internal/{platform,domain,ingest,eventstore,metastore,query,identity,alerting,notify,probes,api}/{port.go,AGENTS.md}; check_harness.py requires both (test_module_port_go_required, test_module_agents_md_required_and_short); AGENTS.md about 40 lines each.",
-        "Exactness: `just arch-canaries` -> 'arch canaries: ok (11 modules, 1898 forbidden imports caught)'. Unit tests: scripts/test_arch_canaries.py (18).",
+        "Exactness: `just arch-canaries` -> 'arch canaries: ok (11 modules, 1901 forbidden imports caught)'. Unit tests: scripts/test_arch_canaries.py (18).",
         "Config mutations each fail arch-canaries: domain->ingest, query->eventstore removed, vendor in domain-impl, api-impl->eventstore-impl, excludeFiles tests, exclude dir, quoted \"exclude\" key, port or impl without self-dep.",
         "Canary: internal/domain/canary.go importing internal/ingest -> `just check` exit 1: \"Component domain-impl shouldn't depend on github.com/snopoke/gumption/internal/ingest in .../internal/domain/canary.go:3\". Reverted.",
         "`mise exec -- just check` exit 0; `./init.sh` exit 0 from a fresh clone of the branch."
