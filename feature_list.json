@@ -84,8 +84,8 @@
       "area": "guardrails",
       "title": "Close remaining lint suppression routes",
       "user_visible_behavior": "`just check` fails when a finding is silenced by a linter's own directive (`#nosec`, `//gosec:`, `//exhaustive:`, `//lint:ignore`) or when a second golangci-lint config file shadows `.golangci.yml`.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/youthful-gates-hqotha",
       "depends_on": [
         "m0-002"
       ],
