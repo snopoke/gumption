@@ -35,8 +35,9 @@ function literals over 80 lines, and files over 500 lines. Function length is
 counted the way funlen counts it: the lines after the `func` line, up to the
 closing brace. A `//nolint` must name its linter and give a reason.
 `scripts/check_nolint.py` rejects the known ways to switch off the size and
-goroutine rules: `//nolint` for `funlen`, `revive`, `gocritic` or `all`,
-`//revive:` comments, and line directives. Files with the standard
+goroutine rules: `//nolint` for `funlen`, `revive`, `gocritic`, `nolintlint`
+or `all`, `//revive:` comments, and line directives. A golangci-lint warning
+also fails the run. Files with the standard
 `Code generated ... DO NOT EDIT.` header are not linted.
 
 `just lint-canaries` runs the real config against throwaway files, one per

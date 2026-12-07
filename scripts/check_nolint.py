@@ -3,18 +3,22 @@
 
 nolintlint already requires every //nolint to name its linter and give a
 reason. That is not enough for the structural rules: `//nolint:funlen // big`
-would let a 300-line function through with no human in the loop. So the size
-limits (funlen, revive) and the custom rules (gocritic: naked goroutines,
-long function literals) cannot be suppressed, and neither can everything at
-once (`all`, or a bare //nolint). Three more ways around them are rejected:
+would let a 300-line function through with no human in the loop. So this
+script rejects //nolint for the size limits (funlen, revive), for the custom
+rules (gocritic: naked goroutines, long function literals), for everything
+at once (`all`, or a bare //nolint), and for nolintlint itself, which would
+hide a malformed directive. The linter list is read the way golangci-lint
+reads it: the text after `nolint:` up to the next `//`, split on commas, in
+any letter case. Two more ways around the rules are rejected:
 
-- linter names in any letter case (golangci-lint lower-cases them);
 - revive's own `//revive:disable` and `//revive:enable` comments;
 - `//line` and `/*line` directives, which move reported positions and make
   funlen miscount.
 
-Files with the standard "Code generated ... DO NOT EDIT." header are skipped,
-because golangci-lint does not lint them either (.golangci.yml).
+Generated files are skipped, because golangci-lint does not lint them either
+(.golangci.yml, `generated: strict`): the standard "// Code generated ... DO
+NOT EDIT." line comment must come before the package clause. When in doubt
+the file is checked.
 
 Usage: check_nolint.py FILE...   (run by `just lint` on every Go file)
 """
@@ -24,18 +28,34 @@ from __future__ import annotations
 import re
 import sys
 
-FORBIDDEN = {"funlen", "revive", "gocritic", "all"}
-# //nolint, //nolint:a,b and the spaced forms golangci-lint also accepts.
-NOLINT = re.compile(r"//\s*nolint\b(?::\s*([\w,\s-]*?))?(?=\s*(?://|$))", re.IGNORECASE)
+FORBIDDEN = {"funlen", "revive", "gocritic", "all", "nolintlint"}
+# //nolint or //nolint:<list>; the list runs to the next // or the line end.
+NOLINT = re.compile(r"//\s*nolint\b(?::((?:(?!//).)*))?", re.IGNORECASE)
 REVIVE = re.compile(r"//\s*revive:(?:disable|enable)\b", re.IGNORECASE)
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
-GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$", re.MULTILINE)
+GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")
+
+
+def is_generated(text: str) -> bool:
+    """True if `text` has the generated-code header before its package clause.
+
+    A block comment before the package clause could be hiding the header from
+    the compiler's point of view, so such a file counts as hand-written.
+    """
+    header = False
+    for line in text.splitlines():
+        if line.startswith("package "):
+            return header
+        if "/*" in line:
+            return False
+        header = header or bool(GENERATED.match(line))
+    return False
 
 
 def violations(text: str) -> list[tuple[int, str]]:
     """Return (line number, reason) for each forbidden directive in `text`."""
-    if GENERATED.search(text):
+    if is_generated(text):
         return []
     found = []
     for number, line in enumerate(text.splitlines(), start=1):

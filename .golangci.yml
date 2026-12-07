@@ -6,7 +6,7 @@
 # change a rule here, change its canary in the same PR. The other linters
 # below have no canary.
 #
-# funlen, revive and gocritic findings cannot be suppressed:
+# funlen, revive and gocritic findings must not be suppressed:
 # scripts/check_nolint.py (part of `just lint`) rejects //nolint for them,
 # //revive: comments and line directives.
 #
