@@ -42,8 +42,9 @@ contain either phrase at all.
 They are matched as loosely as nolint (any letter case, extra slashes and
 spaces, block comments). makezero reads a block comment's text with the `/*`
 and leading blank lines removed, so `nozero` is also rejected when it opens a
-block comment on a later line than the `/*`. `//line` and `/*line` directives are rejected too:
-they move reported positions and make funlen miscount.
+block comment on a later line than the `/*`. `//line` and `/*line`
+directives are rejected too: they move reported positions and make funlen
+miscount.
 
 Generated files are skipped, because golangci-lint does not lint them either
 (.golangci.yml, `generated: strict`): the standard "// Code generated ... DO
@@ -72,7 +73,9 @@ OWN_DIRECTIVES = [(re.compile(r"#\s*nosec", re.IGNORECASE), "#nosec comments are
     for tool in ("gosec", "exhaustive", "lint", "revive", "bodyclose")
 ] + [
     (re.compile(r"@\s*contextcheck", re.IGNORECASE), "@contextcheck annotations are not allowed"),
-    (re.compile(r"(?://|/\*)[/\s]*nozero\b", re.IGNORECASE), "nozero comments are not allowed"),
+    # re.ASCII: Go's \b counts only ASCII as word characters, so `nozeroé`
+    # still matches makezero's `^\s*nozero\b`.
+    (re.compile(r"(?://|/\*)[/\s]*nozero\b", re.IGNORECASE | re.ASCII), "nozero comments are not allowed"),
     (
         re.compile(r"Code generated|DO NOT EDIT"),
         "hand-written files must not say 'Code generated' or 'DO NOT EDIT' (unparam and revive skip them)",
@@ -80,7 +83,7 @@ OWN_DIRECTIVES = [(re.compile(r"#\s*nosec", re.IGNORECASE), "#nosec comments are
 ]
 # makezero matches `^\s*nozero\b` against a block comment's text, which can
 # start on a later line than its `/*`.
-BLOCK_NOZERO = re.compile(r"/\*\s*nozero\b", re.IGNORECASE)
+BLOCK_NOZERO = re.compile(r"/\*\s*nozero\b", re.IGNORECASE | re.ASCII)
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
 GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")

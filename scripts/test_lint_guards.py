@@ -81,6 +81,8 @@ class CheckNolintTest(unittest.TestCase):
             "s = append(s, 1) // nozero",
             "s = append(s, 1) //nozero because",
             "s = append(s, 1) /* NoZero */",
+            "s = append(s, 1) // nozero\u00e9",
+            "s = append(s, 1) // nozero\u00df",
             "//bodyclose:handled",
             "// bodyclose:handled",
             "// Helpers. DO NOT EDIT lightly.",
@@ -171,6 +173,7 @@ class CheckNolintMainTest(unittest.TestCase):
         self.assertEqual(self.run_main(b"package a\n\nvar s = append(s, 1) /*\n\t\tnozero */\n"), 1)
         got = check_nolint.violations("package a\n\nx() /*\n\n  NoZero\n*/\n")
         self.assertEqual(got, [(3, "nozero comments are not allowed")])
+        self.assertTrue(check_nolint.violations("package a\n\nx() /*\n nozero\u00e9 */\n"))
 
     def test_clean_and_generated_files_pass(self):
         self.assertEqual(self.run_main(b"package a\n\nx() //nolint:errcheck // best effort\n"), 0)

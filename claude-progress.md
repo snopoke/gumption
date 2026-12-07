@@ -116,6 +116,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - The script errs towards rejecting: the same text in a string literal or prose fails too (README says so).
   - New backlog item m0-014: files behind build tags or other platforms are not linted by `./...`.
 - Verification run: all six m0-013 steps; see its `evidence`. `just check` exit 0. CI `verify` green on 6a0a017.
-- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). Round 2 Revise (makezero `nozero`, bodyclose `//bodyclose:handled`; the builder then found unparam's loose generated check). Round 3 Revise (`nozero` on a later line of a block comment; revive also skips files with a generated line anywhere). All fixed; the final verdict is in the PR description.
+- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). Round 2 Revise (makezero `nozero`, bodyclose `//bodyclose:handled`; the builder then found unparam's loose generated check). Round 3 Revise (`nozero` on a later line of a block comment; revive also skips files with a generated line anywhere). Round 4 Revise (`nozeroé`: Go's `\b` is ASCII-only). All fixed; the final verdict is in the PR description.
 - Known risk or unresolved issue: other linters may gain directives of their own in a golangci-lint upgrade; the bump PR should grep the new versions for comment parsing (round 2 grepped every enabled linter in 2.15.0).
 - Next best step: the owner merges PR #21. Then m0-003.
