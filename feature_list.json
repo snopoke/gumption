@@ -1,6 +1,6 @@
 {
   "project": "gumption",
-  "last_updated": "2026-11-26",
+  "last_updated": "2026-12-07",
   "rules": {
     "single_active_feature_per_owner": true,
     "passing_requires_evidence": true,
@@ -52,7 +52,7 @@
       "area": "guardrails",
       "title": "Strict Go lint with size limits",
       "user_visible_behavior": "`just check` fails on lint violations, files over 500 lines, and functions over 80 lines.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "feat/m0-002-strict-lint",
       "depends_on": [
         "m0-001"
@@ -63,8 +63,43 @@
         "Add a canary: a temporary file with an 81-line function makes `just check` fail; record the failing output in evidence; remove the canary.",
         "`just check` exits 0 on the clean tree."
       ],
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/20 (human-owned paths: .golangci.yml, .github/CODEOWNERS, tools/ruleguard/; the owner merges).",
+        "CI `verify` green on code head b5193ef: https://github.com/snopoke/gumption/actions/runs/47796053976",
+        "Step 1: .golangci.yml committed: standard + gosec, exhaustive, funlen 80, revive file-length-limit 500, gocritic/ruleguard rules in tools/ruleguard/rules.go (naked goroutines, long function literals), nolintlint.",
+        "Step 2, 2026-12-07: temporary cmd/gumption/zz_canary.go with an 81-line function body -> `mise exec -- just check` exit 1, `Function 'canary' is too long (81 > 80) (funlen)`; removed.",
+        "Same day, temporary 501-line file -> `just check` exit 1, `file-length-limit: file length is 501 lines, which exceeds the limit of 500 (revive)`; removed. 300-line function literal -> exit 1 (gocritic ruleguard); removed.",
+        "Durable canaries: `just lint-canaries` (scripts/lint_canaries.py) -> `lint canaries: ok (22 cases)`; part of `just check`. Controls: 80-line function, 80-line literal, 500-line file, goroutine in internal/platform and in a test.",
+        "Canaries of the canaries (reverted): funlen 90, file max 600, exemption widened to ^internal/, issues-exit-code 0, goroutine rule neutered, literal rule {82}->{83} and {81} (warm cache) each made `just lint-canaries` fail.",
+        "Suppression guard: scripts/check_nolint.py, unit tests CheckNolintTest and CanaryCheckTest in scripts/test_lint_guards.py (36 harness-recipe tests pass).",
+        "Step 3: `mise exec -- just check` and `./init.sh` exit 0 on the clean tree (0 issues; go test ok: TestRun, TestRunReportsWriteFailure, TestVersionStringStamped).",
+        "Review: six rounds by separate reviewer agents against docs/harness/evaluator-rubric.md; rounds 1-5 Revise (all fixed), round 6 Accept on b5193ef with a single 1 in Maintainability; follow-up is feature m0-013."
+      ],
+      "notes": "funlen counts the lines after the `func` line up to the closing brace. Tests may start goroutines. Files with a real generated header are not linted (guardrail 3 feature covers that). Follow-up: m0-013."
+    },
+    {
+      "id": "m0-013",
+      "milestone": "M0",
+      "priority": 3,
+      "area": "guardrails",
+      "title": "Close remaining lint suppression routes",
+      "user_visible_behavior": "`just check` fails when a finding is silenced by a linter's own directive (`#nosec`, `//gosec:`, `//exhaustive:`, `//lint:ignore`) or when a second golangci-lint config file shadows `.golangci.yml`.",
+      "status": "not_started",
+      "owner": null,
+      "depends_on": [
+        "m0-002"
+      ],
+      "human_gate": "CI / architecture-rule change: human approves the PR (CODEOWNERS)",
+      "verification": [
+        "scripts/check_nolint.py rejects `#nosec`, `//gosec:`, `//exhaustive:` and `//lint:ignore` comments in hand-written Go files (or the config disables them, e.g. gosec `nosec: true`), with unit tests in scripts/test_lint_guards.py.",
+        "Canary: `return os.ReadFile(p) // #nosec`, `//exhaustive:ignore` above a switch missing an enum member, and `return nil //lint:ignore nilerr x` each make `just check` fail; record output; remove.",
+        "`just lint` and scripts/lint_canaries.py pass `--config .golangci.yml`; canary: a `.golangci.json` containing only a version plus an 81-line function makes `just check` fail; remove.",
+        "scripts/check_nolint.py opens files with newline=\"\" and a test through main() shows a lone carriage return does not hide a directive or fake a generated header.",
+        "scripts/lint_canaries.py gains a goroutine canary with call arguments (`go work(1)`) and a case that fails if `generated: strict` becomes `lax`.",
+        "README.md and the comments in .golangci.yml describe suppression accurately; `just check` exits 0."
+      ],
       "evidence": [],
-      "notes": ""
+      "notes": "From the round-6 review of PR 20 (m0-002). Same priority number as m0-003: do this one first."
     },
     {
       "id": "m0-003",
