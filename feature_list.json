@@ -119,8 +119,8 @@
       "area": "architecture",
       "title": "Module skeletons with ports and enforced import rules",
       "user_visible_behavior": "Every module in the Architecture table exists under internal/ with port.go and an AGENTS.md, and CI rejects any import not in the table.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/optimistic-babbage-w3x8lx",
       "depends_on": [
         "m0-002"
       ],
