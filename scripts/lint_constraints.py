@@ -25,7 +25,9 @@ This script closes that gap. For every hand-written Go file it is given:
 A file that no configuration loads (`//go:build linux && windows`, a GOOS
 that `go tool dist list` does not offer, a file in a nested module) makes the
 script fail and name the file. So does any golangci-lint finding, warning or
-error in a run. Go files under `testdata/` and `_`-prefixed directories, which
+error in a run. `//go:build ignore` is never set as a tag (with it, the
+standard library's own ignored files load and type-checking breaks), so such a
+file fails by name too; give generators a tag of their own. Go files under `testdata/` and `_`-prefixed directories, which
 `./...` skips, are linted too: naming their directory loads them.
 
 One kind of file is exempt: the ruleguard rules files that .golangci.yml
@@ -69,6 +71,12 @@ UNIX_OS = frozenset(
 IMPLIED_OS = {"android": "linux", "illumos": "solaris", "ios": "darwin"}
 # Identifiers the configuration decides; every other one is a custom tag.
 RESERVED = KNOWN_OS | KNOWN_ARCH | {"unix", "cgo", "gc", "gccgo"}
+# Never set as a build tag: the standard library has `//go:build ignore`
+# generators of its own, so with -tags=ignore golangci-lint cannot load it.
+NEVER_SET = frozenset({"ignore"})
+IGNORE_REASON = ("`//go:build ignore` files cannot be linted: with -tags=ignore the "
+                 "standard library's own ignored files load and type-checking fails. "
+                 "Give a generator a tag of its own (e.g. `//go:build generate`)")
 RELEASE_TAG = re.compile(r"^go1\.\d+$")
 # More custom tags than this in one expression is not worth searching.
 MAX_CUSTOM_TAGS = 8
@@ -261,7 +269,8 @@ def candidates(expression: str | None, pairs: list[tuple[str, str]],
     custom: list[str] = []
     if expression is not None:
         _, idents = parse_expression(expression)
-        custom = sorted(i for i in idents if i not in RESERVED and not RELEASE_TAG.match(i))
+        custom = sorted(i for i in idents
+                        if i not in RESERVED | NEVER_SET and not RELEASE_TAG.match(i))
     if len(custom) > MAX_CUSTOM_TAGS:
         raise ConstraintError(f"more than {MAX_CUSTOM_TAGS} custom build tags")
     # The host pair first, then pairs on the host's GOARCH, then the rest.
@@ -288,7 +297,9 @@ def plan(files: dict[str, str], pairs: list[tuple[str, str]], host: tuple[str, s
             result.unlintable[path] = str(err)
             continue
         if chosen is None:
-            result.unlintable[path] = "no GOOS/GOARCH from `go tool dist list` and no build tags satisfy its constraints"
+            uses_ignore = expression is not None and "ignore" in parse_expression(expression)[1]
+            result.unlintable[path] = IGNORE_REASON if uses_ignore else (
+                "no GOOS/GOARCH from `go tool dist list` and no build tags satisfy its constraints")
             continue
         result.configs.setdefault(chosen, []).append(path)
     return result

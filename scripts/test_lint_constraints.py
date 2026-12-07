@@ -124,6 +124,13 @@ class PlanTest(unittest.TestCase):
                          ["a/bad.go", "a/both.go", "a/many.go", "a/x_hurd.go", "a/x_windows.go"])
         self.assertEqual(sum(len(p) for p in result.configs.values()), 1)
 
+    def test_ignore_is_never_set(self):
+        result = plan({"a/gen.go": "//go:build ignore\n\npackage main\n",
+                       "a/gen2.go": "//go:build ignore || generate\n\npackage main\n"})
+        self.assertEqual(list(result.unlintable), ["a/gen.go"])
+        self.assertIn("//go:build ignore", result.unlintable["a/gen.go"])
+        self.assertEqual(next(iter(result.configs)).tags, ("generate",))
+
     def test_files_sharing_a_configuration_are_grouped(self):
         result = plan({"a/x.go": "//go:build prod\npackage a\n",
                        "b/y.go": "//go:build prod\npackage b\n",
@@ -202,6 +209,39 @@ class BuildPlanTest(unittest.TestCase):
             os.chdir(cwd)
         self.assertEqual(status, 1)
         self.assertIn("cannot lint b/both.go", err.getvalue())
+
+    def run_main_with_stub_lint(self, script):
+        """main() on a tagged file, with golangci-lint replaced by `script`."""
+        bin_dir = self.root / "stub-bin"
+        bin_dir.mkdir()
+        stub = bin_dir / "golangci-lint"
+        stub.write_text("#!/bin/sh\n" + script)
+        stub.chmod(0o755)
+        cwd, path = os.getcwd(), os.environ["PATH"]
+        os.chdir(self.root)
+        os.environ["PATH"] = f"{bin_dir}{os.pathsep}{path}"
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                status = lc.main(["a/a.go", "a/b.go"])
+        finally:
+            os.chdir(cwd)
+            os.environ["PATH"] = path
+        return status, out.getvalue()
+
+    def test_main_fails_on_a_finding(self):
+        status, out = self.run_main_with_stub_lint(
+            'echo "a/b.go:3:1: unchecked (errcheck)"; exit 1\n')
+        self.assertEqual(status, 1)
+        self.assertIn("unchecked (errcheck)", out)
+
+    def test_main_fails_on_a_warning_even_with_exit_0(self):
+        status, _ = self.run_main_with_stub_lint('echo "level=warning msg=x"; exit 0\n')
+        self.assertEqual(status, 1)
+
+    def test_main_passes_when_lint_is_clean(self):
+        status, out = self.run_main_with_stub_lint('echo "0 issues."; exit 0\n')
+        self.assertEqual(status, 0)
+        self.assertIn("1 behind build constraints", out)
 
     def test_main_passes_when_everything_builds_by_default(self):
         cwd = os.getcwd()

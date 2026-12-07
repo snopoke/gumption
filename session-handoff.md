@@ -16,13 +16,15 @@
 - Known defect: none.
 - Unverified path: a file that needs cgo under a non-host GOOS (needs a C cross-compiler; expected to fail by name, not tried).
 - Risk for the next session:
+  - A package whose Go files are all behind a tag or another GOOS (e.g. only `_windows.go`) fails `just arch`: go-arch-lint deep scan aborts with "build constraints exclude all Go files". `just lint` handles it. Fix is m0-015 (needs `.go-arch-lint.yml`, human-owned). Until then, keep at least one untagged file in each package.
   - Tests behind tags or for other platforms are linted and type-checked, never run.
+  - `//go:build ignore` files fail `just lint` by name; give generators their own tag.
   - Hand-written Go under `testdata/` is linted. Put intentionally broken fixtures in temp dirs.
   - PR #24 touches no CODEOWNERS path, but m0-014's `human_gate` asks the owner to approve it, so it is left for the owner to merge. If it is still open, check it for review comments first.
 
 ## Next Best Step
 
-- Highest-priority unfinished feature: m0-004 "Event protocol v1 schema and domain event types" (priority 4; m0-003 is merged).
+- Highest-priority unfinished feature: m0-004 "Event protocol v1 schema and domain event types" (priority 4; m0-003 is merged). m0-015 (priority 5) is ready once m0-014 merges.
 - Why it is next: lowest priority number that is ready.
 - What counts as passing: the feature's `verification` steps in `feature_list.json`.
 - What must not change during that step: `.go-arch-lint.yml`, the lint limits, and `docs/design.md`, unless the owner approves.

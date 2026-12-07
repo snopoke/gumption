@@ -122,5 +122,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Every touched path is agent-owned, but the feature's `human_gate` asks the owner to approve the PR, so it is left for the owner to merge.
 - Findings: `go-arch-lint` already parses files behind tags and other GOOS (a `_windows.go` and a `//go:build prod` file with a forbidden import were both reported), and `gofmt`/`check_nolint.py` get every file from `_go-files`, so only golangci-lint (with govet and type-checking) needed the extra runs.
 - Verification run: see m0-014 `evidence`.
-- Known risk or unresolved issue: tagged and other-platform tests are linted and type-checked but not run (`go test ./...` is host-only). A file needing cgo under another GOOS needs a C cross-compiler and will fail by name.
-- Next best step: owner merges PR #24; then m0-004.
+- Review: round 1 **Revise**: `main()`'s handling of a golangci-lint finding had no test (an `if False:` mutation passed everything); `//go:build ignore` made golangci-lint panic instead of a named failure; the handoff dropped the deep-scan risk. Fixed with stub-golangci-lint tests of `main()`, never setting `ignore` as a tag (named failure with a reason), and new backlog item m0-015.
+- Known risk or unresolved issue:
+  - A package whose Go files are all behind a tag or another GOOS passes `just lint` but fails `just arch`: go-arch-lint's deep scan aborts ("build constraints exclude all Go files"). Fixing it needs `.go-arch-lint.yml` (human-owned): m0-015.
+  - Tagged and other-platform tests are linted and type-checked but not run (`go test ./...` is host-only). A file needing cgo under another GOOS is only tried with CGO_ENABLED=0 and fails by name.
+- Next best step: owner merges PR #24; then m0-004 (or m0-015 before the first all-tagged package).
