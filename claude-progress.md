@@ -11,8 +11,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint, lint-canaries, arch, arch-canaries, test)
-- Features passing: 3 / 57 (m0-001, m0-002, m0-013; PRs #13, #20, #21 merged).
-- m0-003: `in_progress` on PR #23 (`sk/optimistic-babbage-w3x8lx`): 11 module skeletons, `.go-arch-lint.yml`, ADR 0002 (proposed). It touches human-owned paths, so the owner merges it.
+- Features passing: 4 / 57 (m0-001, m0-002, m0-013 merged in PRs #13, #20, #21; m0-003 on PR #23).
+- m0-003: `passing` on PR #23 (`sk/optimistic-babbage-w3x8lx`), reviewer Accept: 11 module skeletons, `.go-arch-lint.yml`, ADR 0002 (proposed). It touches human-owned paths, so it is ready and waits for the owner to merge.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
 - Current blocker: none. After m0-003: m0-014 (priority 4, ready now) or m0-004.
 
@@ -114,6 +114,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Deep scan needs type-checked code, so `lint-rules` (build tag) has `deepScan: false` and the canary matrix (full of cycles) runs with deep scan off.
   - `mayDependOn: []` is rejected.
 - Verification run: all four m0-003 steps; see its `evidence`. `just check` exit 0. Clean-clone `./init.sh` exit 0. CI `verify` green on f44ccb4.
-- Review: round 1 **Block** (Handoff 0: progress, handoff and evidence not updated). It also found two canary holes: `excludeFiles` for tests and `exclude` for a directory both passed. Fixed by adding external test files and nested subpackages to the matrix and rejecting both keys. While fixing, the builder found that a port could not be imported by its own external test package once the module had a subpackage; ports now list themselves. Round 2 **Revise**: a quoted `"exclude":` key passed the regex; `config_problems` now allow-lists the six top-level keys.
+- Review: round 1 **Block** (Handoff 0: progress, handoff and evidence not updated). It also found two canary holes: `excludeFiles` for tests and `exclude` for a directory both passed. Fixed by adding external test files and nested subpackages to the matrix and rejecting both keys. While fixing, the builder found that a port could not be imported by its own external test package once the module had a subpackage; ports now list themselves. Round 2 **Revise**: a quoted `"exclude":` key passed the regex; `config_problems` now allow-lists the six top-level keys. Round 3: **Accept** (all 2s); the reviewer's extra mutations (YAML alias key, an extra `anyProjectDeps` component) also failed the canary.
 - Known risk or unresolved issue: D-011. Until the owner answers, no module but `domain` may import `platform`, so nothing else can log or start goroutines through it.
 - Next best step: the owner reviews and merges PR #23 and answers D-011. Then m0-014 or m0-004.

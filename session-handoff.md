@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: on `sk/optimistic-babbage-w3x8lx` (PR #23), the 11 Go modules of the design table exist under `internal/` with `port.go` and `AGENTS.md`. `just arch` (go-arch-lint, `.go-arch-lint.yml`) rejects any import the design's "May import" column does not allow, and any Go file outside every component. `just arch-canaries` proves the config matches the design table exactly. `./init.sh` and `just check` are green.
+- What is currently working: m0-003 is `passing` (reviewer Accept, round 3) on `sk/optimistic-babbage-w3x8lx` (PR #23, ready, waiting for the owner to merge). On that branch, the 11 Go modules of the design table exist under `internal/` with `port.go` and `AGENTS.md`. `just arch` (go-arch-lint, `.go-arch-lint.yml`) rejects any import the design's "May import" column does not allow, and any Go file outside every component. `just arch-canaries` proves the config matches the design table exactly. `./init.sh` and `just check` are green.
 - What verification actually ran: the four m0-003 verification steps, eight mutations of `.go-arch-lint.yml` that each made `arch-canaries` fail, a clean-clone `./init.sh`, and CI. Pointers are in the m0-003 `evidence`.
 
 ## Changed This Session
