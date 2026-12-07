@@ -198,8 +198,8 @@
       "area": "domain",
       "title": "Event protocol v1 schema and domain event types",
       "user_visible_behavior": "schema/event.v1.json describes the wire event from docs/design.md, and Go domain types validate events against the same rules.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/eloquent-goodall-hu586n",
       "depends_on": [
         "m0-003"
       ],
