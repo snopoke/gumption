@@ -7,9 +7,11 @@ would let a 300-line function through with no human in the loop. So this
 script rejects //nolint for the size limits (funlen, revive), for the custom
 rules (gocritic: naked goroutines, long function literals), for everything
 at once (`all`, or a bare //nolint), and for nolintlint itself, which would
-hide a malformed directive. The linter list is read the way golangci-lint
-reads it: the text after `nolint:` up to the next `//`, split on commas, in
-any letter case. Two more ways around the rules are rejected:
+hide a malformed directive. Directives are read the way golangci-lint reads
+them: any run of slashes and spaces before `nolint`; the linter list is the
+text after `nolint:` up to the next `//`, split on commas, in any letter
+case; a list that starts with `all` means all. Two more ways around the
+rules are rejected:
 
 - revive's own `//revive:disable` and `//revive:enable` comments;
 - `//line` and `/*line` directives, which move reported positions and make
@@ -30,7 +32,8 @@ import sys
 
 FORBIDDEN = {"funlen", "revive", "gocritic", "all", "nolintlint"}
 # //nolint or //nolint:<list>; the list runs to the next // or the line end.
-NOLINT = re.compile(r"//\s*nolint\b(?::((?:(?!//).)*))?", re.IGNORECASE)
+# golangci-lint strips every leading slash and space, so `// / nolint` counts.
+NOLINT = re.compile(r"//[/\s]*nolint\b(?::((?:(?!//).)*))?", re.IGNORECASE)
 REVIVE = re.compile(r"//\s*revive:(?:disable|enable)\b", re.IGNORECASE)
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
@@ -44,7 +47,9 @@ def is_generated(text: str) -> bool:
     the compiler's point of view, so such a file counts as hand-written.
     """
     header = False
-    for line in text.splitlines():
+    # Only "\n" ends a line in Go; str.splitlines() would also split on
+    # characters such as U+2028 that Go treats as part of a comment.
+    for line in text.split("\n"):
         if line.startswith("package "):
             return header
         if "/*" in line:
@@ -58,11 +63,13 @@ def violations(text: str) -> list[tuple[int, str]]:
     if is_generated(text):
         return []
     found = []
-    for number, line in enumerate(text.splitlines(), start=1):
+    for number, line in enumerate(text.split("\n"), start=1):
         for match in NOLINT.finditer(line):
             names = {n.strip().lower() for n in (match.group(1) or "").split(",") if n.strip()}
             if not names:
                 found.append((number, "bare //nolint suppresses every linter"))
+            # golangci-lint takes any list that begins with "all" as "all".
+            names = {"all" if name.startswith("all") else name for name in names}
             for name in sorted(names & FORBIDDEN):
                 found.append((number, f"//nolint:{name} is not allowed"))
         if REVIVE.search(line):
