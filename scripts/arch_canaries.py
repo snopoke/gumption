@@ -154,14 +154,28 @@ def expected_violations(rules: Rules) -> set[tuple[str, str]]:
     return out
 
 
-# go-arch-lint keys that take files out of the check.
-EXCLUDE_KEY = re.compile(r"(?m)^\s*(exclude|excludeFiles)\s*:")
+# The only top-level keys .go-arch-lint.yml may use. go-arch-lint also has
+# exclude and excludeFiles, which take files out of the check; the matrix
+# cannot see an excluded path it does not generate, so any other top-level
+# key (quoted or not) is rejected here.
+TOP_LEVEL_KEYS = ("version", "workdir", "allow", "vendors", "components", "deps")
+TOP_LEVEL_LINE = re.compile(r"""^(?P<q>["']?)(?P<key>[A-Za-z_][\w-]*)(?P=q)\s*:""")
+EXCLUDE_ANYWHERE = re.compile(r"""(?m)^\s*["']?(exclude|excludeFiles)["']?\s*:""")
 
 
 def config_problems(config: str) -> list[str]:
     """Problems in the config text that the matrix cannot see."""
-    return [f".go-arch-lint.yml: '{k}' is not allowed: every Go file, tests included, is checked"
-            for k in EXCLUDE_KEY.findall(config)]
+    problems: list[str] = []
+    for n, line in enumerate(config.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#") or line[0] in " \t":
+            continue
+        m = TOP_LEVEL_LINE.match(line)
+        if not m or m["key"] not in TOP_LEVEL_KEYS:
+            problems.append(f".go-arch-lint.yml:{n}: top-level {line.strip()!r} is not allowed "
+                            f"(only {', '.join(TOP_LEVEL_KEYS)}; no exclude or excludeFiles)")
+    for k in EXCLUDE_ANYWHERE.findall(config):
+        problems.append(f".go-arch-lint.yml: '{k}' is not allowed: every Go file, tests included, is checked")
+    return problems
 
 
 UNMAPPED = ("/internal/newmodule/x.go", "/plugins/notifier/example/x.go")

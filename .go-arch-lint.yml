@@ -26,7 +26,8 @@
 # plugins/ directory or a new command needs an entry here first.
 #
 # No exclude or excludeFiles: every Go file, tests included, is checked
-# (scripts/arch_canaries.py rejects both keys).
+# (scripts/arch_canaries.py rejects both keys, and any other top-level key
+# than the ones used below).
 #
 # This file is human-owned (.github/CODEOWNERS). Never add an allowance or an
 # exclusion to get a change through: propose an ADR.

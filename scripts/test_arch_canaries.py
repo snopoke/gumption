@@ -120,9 +120,23 @@ class ConfigProblemsTest(unittest.TestCase):
 
     def test_exclude_keys_are_rejected(self):
         problems = ac.config_problems("version: 3\nexcludeFiles:\n  - x\nexclude: [a]\n")
-        self.assertEqual(len(problems), 2)
-        self.assertIn("'excludeFiles' is not allowed", problems[0])
-        self.assertIn("'exclude' is not allowed", problems[1])
+        self.assertTrue(any("'excludeFiles' is not allowed" in p for p in problems), problems)
+        self.assertTrue(any("'exclude' is not allowed" in p for p in problems), problems)
+
+    def test_quoted_exclude_keys_are_rejected(self):
+        for text in ('"exclude": [internal/domain/merge]\n', "'excludeFiles':\n  - x\n"):
+            with self.subTest(text=text):
+                self.assertTrue(ac.config_problems("version: 3\n" + text))
+
+    def test_unknown_top_level_key_is_rejected(self):
+        for text in ("commonComponents: [platform]\n", "{exclude: [a]}\n", "---\n"):
+            with self.subTest(text=text):
+                problems = ac.config_problems("version: 3\n" + text)
+                self.assertTrue(any("is not allowed" in p for p in problems), problems)
+
+    def test_allowed_top_level_keys_pass(self):
+        text = "# c\nversion: 3\n'workdir': .\nallow:\n  deepScan: true\nvendors: {}\ncomponents: {}\ndeps: {}\n"
+        self.assertEqual(ac.config_problems(text), [])
 
 
 class ModuleDirsTest(unittest.TestCase):

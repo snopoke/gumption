@@ -32,7 +32,9 @@ adapter, and the port-versus-adapter rule could not be enforced.
    (port and every other implementation package) plus the ports its design
    cell names. `cmd/gumption` wires implementations together.
 4. Every Go file is checked, test files included: `.go-arch-lint.yml` has no
-   `exclude` or `excludeFiles`, and `scripts/arch_canaries.py` rejects both.
+   `exclude` or `excludeFiles`. `scripts/arch_canaries.py` rejects both,
+   quoted or not, and any top-level key other than `version`, `workdir`,
+   `allow`, `vendors`, `components` and `deps`.
 5. The design's "`api`: service ports only" means the ports of `ingest`,
    `query`, `identity`, `alerting`, `notify` and `probes`
    (`API_SERVICE_PORTS` in `scripts/arch_canaries.py`), not the store ports
