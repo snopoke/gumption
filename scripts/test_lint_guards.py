@@ -74,6 +74,10 @@ class CheckNolintTest(unittest.TestCase):
             "//lint:file-ignore SA1019 old API",
             "// LINT:ignore U1000 r",
             "///lint:ignore U1000 r",
+            "// @contextcheck(req_has_ctx)",
+            "// @ContextCheck(req_has_ctx)",
+            "//nolint:unparam // contextcheck is noisy here",
+            "func f() { //nolint:errcheck // not contextcheck",
         ):
             with self.subTest(line=line):
                 self.assertTrue(self.reasons(line))
@@ -91,6 +95,9 @@ class CheckNolintTest(unittest.TestCase):
             "// the linter: says nothing here",
             "// exhaustiveness: every member is listed",
             "// gosecurity: not a directive",
+            "//nolint:contextcheck // background job owns its context",
+            "//nolint:contextcheck,unparam // background job owns its context",
+            "// contextcheck: prose without a directive",
         ):
             with self.subTest(line=line):
                 self.assertEqual(self.reasons(line), [])

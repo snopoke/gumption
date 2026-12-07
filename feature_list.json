@@ -98,8 +98,17 @@
         "scripts/lint_canaries.py gains a goroutine canary with call arguments (`go work(1)`) and a case that fails if `generated: strict` becomes `lax`.",
         "README.md and the comments in .golangci.yml describe suppression accurately; `just check` exits 0."
       ],
-      "evidence": [],
-      "notes": "From the round-6 review of PR 20 (m0-002). Same priority number as m0-003: do this one first."
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/21 (human-owned path: .golangci.yml; the owner merges).",
+        "Step 1: check_nolint.py rejects #nosec, //gosec:, //exhaustive:, //lint:, //revive:, @contextcheck( and a //nolint whose reason names contextcheck without listing it; .golangci.yml sets gosec nosec: true. Tests: CheckNolintTest (test_forbidden_suppressions_are_reported, test_allowed_lines_pass).",
+        "Step 2, 2026-12-07, temp cmd/gumption/canary.go, `mise exec -- just check` exit 1 each: `// #nosec` -> `G304 ... (gosec)`; `//exhaustive:ignore` -> `//exhaustive: directives are not allowed`; `return nil //lint:ignore nilerr x` -> golangci-lint `0 issues` (nilerr honours it), then `//lint: directives are not allowed`. Removed.",
+        "Step 3: justfile and lint_canaries.py pass --config .golangci.yml. Temp .golangci.json {\"version\":\"2\"} + 81-line func: `just check` exit 1 (funlen 81 > 80); plain `golangci-lint run` 0 issues. Removed. Durable: canary module holds a decoy .golangci.json; JustfileTest.test_lint_passes_config.",
+        "Step 4: open(..., newline=\"\"); CheckNolintMainTest (lone CR does not hide //no\\rlint, does not fake a generated header) fails with newline=None and passes with newline=\"\".",
+        "Step 5: lint_canaries.py 27 cases: `go work(1)`, gosec #nosec, //gosec:disable, loose generated header (generated: strict), standard-header control. Mutations each fail the canaries: generated lax, disable, nosec removed, --config removed, ruleguard `go $f()`.",
+        "contextcheck, 2026-12-07: `//nolint:unparam // contextcheck noise` on a function doc silenced contextcheck (found by contextcheck.go docFlag); `// @contextcheck(req_has_ctx)` changes its finding. check_nolint.py exit 1 on both.",
+        "Step 6: README.md, .golangci.yml and justfile comments updated; `mise exec -- just check` exit 0 (40 unit tests, 0 issues, `lint canaries: ok (27 cases)`). CI verify green on 6a0a017: https://github.com/snopoke/gumption/actions/runs/47838945750"
+      ],
+      "notes": "From the round-6 review of PR 20 (m0-002). Review round 1 (Revise) found the @contextcheck annotation; fixed with the reason-mentions-contextcheck route. Follow-up: m0-014 (files behind build tags are not linted)."
     },
     {
       "id": "m0-003",
@@ -122,6 +131,27 @@
       ],
       "evidence": [],
       "notes": ""
+    },
+    {
+      "id": "m0-014",
+      "milestone": "M0",
+      "priority": 4,
+      "area": "guardrails",
+      "title": "Lint files behind build constraints",
+      "user_visible_behavior": "`just check` lints and checks every hand-written Go file, including files that only build under a build tag or another GOOS/GOARCH, or fails naming the file it cannot lint.",
+      "status": "not_started",
+      "owner": null,
+      "depends_on": [
+        "m0-013"
+      ],
+      "human_gate": "CI / architecture-rule change: human approves the PR (CODEOWNERS)",
+      "verification": [
+        "Canary: a file with `//go:build prod` containing an 81-line function makes `just check` fail; record output; remove.",
+        "Canary: a `_windows.go` file with an unchecked error makes `just check` fail; record output; remove.",
+        "tools/ruleguard/rules.go keeps its own build tag and is still linted only as rules, not as code; `just check` exits 0."
+      ],
+      "evidence": [],
+      "notes": "From the m0-013 review: `./...` only lints files that build for the current platform and tags."
     },
     {
       "id": "m0-004",

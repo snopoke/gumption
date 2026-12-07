@@ -24,8 +24,14 @@ so //nolint stays the only way to silence a finding:
 
     #nosec, //gosec:      gosec (.golangci.yml also sets gosec `nosec: true`)
     //exhaustive:         exhaustive (ignore, enforce, defrequire)
-    //lint:               nilerr, staticcheck (ignore, file-ignore)
+    //lint:               nilerr (staticcheck's ignore and file-ignore too,
+                          though golangci-lint does not apply them today)
     //revive:             revive (disable, enable)
+    @contextcheck(        contextcheck (req_has_ctx)
+
+contextcheck also skips a whole function whose doc comment starts with
+"//nolint:" and contains the word "contextcheck" anywhere, the reason
+included. So a //nolint whose reason mentions contextcheck must also list it.
 
 They are matched as loosely as nolint (any letter case, extra slashes and
 spaces, block comments). `//line` and `/*line` directives are rejected too:
@@ -56,7 +62,7 @@ CANONICAL = re.compile(r"//nolint:([a-z0-9]+(?:,[a-z0-9]+)*) // \S")
 OWN_DIRECTIVES = [(re.compile(r"#\s*nosec", re.IGNORECASE), "#nosec comments are not allowed")] + [
     (re.compile(rf"(?://|/\*)[/\s]*{tool}\s*:", re.IGNORECASE), f"//{tool}: directives are not allowed")
     for tool in ("gosec", "exhaustive", "lint", "revive")
-]
+] + [(re.compile(r"@\s*contextcheck", re.IGNORECASE), "@contextcheck annotations are not allowed")]
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
 GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")
@@ -97,6 +103,8 @@ def violations(text: str) -> list[tuple[int, str]]:
             names = {"all" if n.startswith("all") else n for n in canonical.group(1).split(",")}
             for name in sorted(names & FORBIDDEN):
                 found.append((number, f"//nolint:{name} is not allowed"))
+            if "contextcheck" in line and "contextcheck" not in names:
+                found.append((number, "a //nolint that mentions contextcheck must list it"))
         for pattern, reason in OWN_DIRECTIVES:
             if pattern.search(line):
                 found.append((number, reason))

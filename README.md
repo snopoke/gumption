@@ -36,17 +36,21 @@ counted the way funlen counts it: the lines after the `func` line, up to the
 closing brace.
 
 A `//nolint` has one accepted spelling, `//nolint:name[,name] // reason`
-(lower-case names), and it is the only way to silence a finding.
+(lower-case names), and it is the only accepted way to silence a finding.
 `scripts/check_nolint.py` rejects every other comment that looks like a nolint
 directive, and the comments some linters honour on their own, which name no
 linter and give no reason: `#nosec` and `//gosec:` (gosec is also configured to
-ignore them), `//exhaustive:`, `//lint:` (nilerr and staticcheck) and
-`//revive:`. It also rejects `//nolint` for `funlen`, `revive`, `gocritic`,
+ignore them), `//exhaustive:`, `//lint:` (nilerr), `//revive:` and
+`@contextcheck(`. A `//nolint` whose reason mentions contextcheck must list
+contextcheck, because contextcheck reads that as its own suppression. The
+script also rejects `//nolint` for `funlen`, `revive`, `gocritic`,
 `nolintlint` and `all`, and line directives, so the size and goroutine rules
-are not suppressed in place. A golangci-lint warning also fails the run, and
-`just lint` passes `--config .golangci.yml`, so no other `.golangci.*` file can
-replace the config. Files with the standard `Code generated ... DO NOT EDIT.`
-header are not linted; looser headers do not count.
+are not suppressed in place. It errs towards rejecting: the same text inside
+a string literal or prose (`"http://lint:8080"`) fails too, so rephrase it.
+A golangci-lint warning also fails the run, and `just lint` passes
+`--config .golangci.yml`, so no other `.golangci.*` file can replace the
+config. Files with the standard `Code generated ... DO NOT EDIT.` header are
+not linted; looser headers do not count.
 
 `just lint-canaries` runs the real config against throwaway files, one per
 rule the design names, and fails if a rule stops firing or a limit moves.

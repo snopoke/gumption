@@ -11,25 +11,13 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint, lint-canaries, test)
-- Features passing: 2 / 56 (m0-001, m0-002)
-- m0-001: `passing` (PR #13 merged by the owner).
-- m0-002: `passing`; PR #20 is ready and waits for the owner to merge (it touches `.golangci.yml`, `.github/CODEOWNERS`, `tools/ruleguard/`). Until it merges, `main` has no lint step.
+- Features passing: 2 / 57 (m0-001, m0-002); m0-013 `in_progress` on PR #21.
+- m0-001, m0-002: `passing` (PRs #13 and #20 merged by the owner). `just check` includes lint and lint canaries.
+- m0-013: PR #21 (`sk/youthful-gates-hqotha`) touches `.golangci.yml`, so the owner merges it. Status in the PR is set by the reviewer's verdict (see Session 007).
 - Open human decisions: none. D-001 and D-003 to D-010 decided (PR #12, merged). D-002 decided by the owner in session: rename to **Gumption** (rename PR on `chore/rename-gumption`, closes #2).
-- Current blocker: none. Next ready feature: m0-013 "Close remaining lint suppression routes" (depends on m0-002, so on PR #20 being merged), then m0-003.
+- Current blocker: none. Next ready feature: m0-003 "Module skeletons with ports and enforced import rules"; m0-014 (lint files behind build tags) waits on m0-013.
 
 ## Session Log
-
-### Session 002
-
-- Date: 2026-11-26
-- Goal: Make the human decision queue notify the owner and accept answers as GitHub issue comments.
-- Completed: Created `main` from the harness commit. Opened issues #1–#10 (label `needs-human`, assigned to the owner) mirroring D-001–D-010; added an **Issue** field to every entry; documented the ask / collect-answers / follow-up procedure at the top of `DECISIONS.md`; `AGENTS.md` startup step 3 and the escalation rule now include the issues; `check_harness.py` requires open decisions to have an issue link (or `pending`).
-- Verification run: `./scripts/verify.sh`.
-- Evidence captured: `harness: ok`; 15 unit tests pass, including the new `test_open_decision_needs_issue` canary.
-- Commits: `chore(harness): mirror decisions as needs-human issues`.
-- Files or artifacts updated: `DECISIONS.md`, `AGENTS.md`, `docs/harness/README.md`, `scripts/check_harness.py`, `scripts/test_check_harness.py`, `.github/ISSUE_TEMPLATE/needs-human.yml`.
-- Known risk or unresolved issue: only comments by `snopoke` count as answers; agents must check the comment author. Same open risks as Session 001 (D-009, D-010).
-- Next best step: m0-001.
 
 ### Session 003
 
@@ -108,3 +96,25 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - A file with a real `Code generated ... DO NOT EDIT.` header before `package` is not linted. The regenerate-and-diff feature (guardrail 3) must include a canary for a hand-written file that claims the header.
   - Files excluded by build constraints on Linux are not linted by `./...`.
 - Next best step: the owner merges PR #20. Then m0-013, then m0-003.
+
+### Session 007
+
+- Date: 2026-12-07
+- Goal: m0-013 "Close remaining lint suppression routes".
+- Completed (PR #21, branch `sk/youthful-gates-hqotha`):
+  - `scripts/check_nolint.py` rejects the linters' own suppression comments: `#nosec`, `//gosec:`, `//exhaustive:`, `//lint:`, `//revive:` and `@contextcheck(`, matched loosely. It also rejects a `//nolint` whose text mentions contextcheck without listing it. It reads files with `newline=""`.
+  - `.golangci.yml`: gosec `nosec: true`. `just lint` and `scripts/lint_canaries.py` pass `--config .golangci.yml`; the canary module carries a decoy `.golangci.json`.
+  - Five new canaries (27 cases): `go work(1)`, gosec `#nosec` and `//gosec:disable`, a loose generated header (catches `lax`), and a standard-header control (catches `disable`).
+- Findings, verified against the linters' source and by running them:
+  - nilerr honours `//lint:ignore nilerr`; golangci-lint does not apply staticcheck's own `//lint:` directives.
+  - contextcheck skips a whole function whose doc comment starts `//nolint:` and contains "contextcheck" anywhere (`docFlag` in kkHAIKE/contextcheck v1.1.6), so `//nolint:unparam // contextcheck noise` silenced it. It also honours `// @contextcheck(req_has_ctx)`.
+  - exhaustive reads only exact `//exhaustive:` directives (`ast.ParseDirective`); gosec with `nosec: true` ignores both of its comment forms.
+  - Without `--config`, a version-only `.golangci.json` replaced `.golangci.yml` (0 issues on an 81-line function).
+- Agent decisions:
+  - Reject the linters' own comments in the script even where config also disables them (gosec), so one rule covers all of them.
+  - The script errs towards rejecting: the same text in a string literal or prose fails too (README says so).
+  - New backlog item m0-014: files behind build tags or other platforms are not linted by `./...`.
+- Verification run: all six m0-013 steps; see its `evidence`. `just check` exit 0. CI `verify` green on 6a0a017.
+- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). All fixed; round 2 pending at the time of writing; the verdict is in the PR description.
+- Known risk or unresolved issue: other linters may gain directives of their own in a golangci-lint upgrade; the bump PR should grep the new versions for comment parsing.
+- Next best step: the owner merges PR #21. Then m0-003.
