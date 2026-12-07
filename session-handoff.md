@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: m0-014 is implemented on `sk/youthful-rubin-okwnps` (PR #24, draft until reviewer Accept). `just lint` runs `scripts/lint_constraints.py` after the default golangci-lint run: every Go file `./...` skips (build tag, other GOOS/GOARCH, `testdata/`) is linted under a configuration `go list` confirms, or the run fails naming the file. `just check` is green.
+- What is currently working: m0-014 is implemented on `sk/youthful-rubin-okwnps` (PR #24, `passing` after reviewer Accept in round 2, ready; the owner merges). `just lint` runs `scripts/lint_constraints.py` after the default golangci-lint run: every Go file `./...` skips (build tag, other GOOS/GOARCH, `testdata/`) is linted under a configuration `go list` confirms, or the run fails naming the file. `just check` is green.
 - What verification actually ran: the three m0-014 verification steps, a contradiction canary, three mutations of the script that each fail `lint_canaries.py`. Pointers are in the m0-014 `evidence`.
 
 ## Changed This Session

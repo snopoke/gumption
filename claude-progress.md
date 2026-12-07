@@ -11,8 +11,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 4 / 57 (m0-001, m0-002, m0-013, m0-003 merged in PRs #13, #20, #21, #23).
-- m0-014: `in_progress` on PR #24 (`sk/youthful-rubin-okwnps`): `just lint` also lints Go files behind build tags or another GOOS/GOARCH (`scripts/lint_constraints.py`), or fails naming the file it cannot load.
+- Features passing: 5 / 58 (m0-001, m0-002, m0-013, m0-003 merged in PRs #13, #20, #21, #23; m0-014 on PR #24).
+- m0-014: `passing` on PR #24, reviewer Accept, ready for the owner to merge (`sk/youthful-rubin-okwnps`): `just lint` also lints Go files behind build tags or another GOOS/GOARCH (`scripts/lint_constraints.py`), or fails naming the file it cannot load.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
 - Current blocker: none. After m0-014: m0-004 (priority 4, ready now).
 
@@ -122,7 +122,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Every touched path is agent-owned, but the feature's `human_gate` asks the owner to approve the PR, so it is left for the owner to merge.
 - Findings: `go-arch-lint` already parses files behind tags and other GOOS (a `_windows.go` and a `//go:build prod` file with a forbidden import were both reported), and `gofmt`/`check_nolint.py` get every file from `_go-files`, so only golangci-lint (with govet and type-checking) needed the extra runs.
 - Verification run: see m0-014 `evidence`.
-- Review: round 1 **Revise**: `main()`'s handling of a golangci-lint finding had no test (an `if False:` mutation passed everything); `//go:build ignore` made golangci-lint panic instead of a named failure; the handoff dropped the deep-scan risk. Fixed with stub-golangci-lint tests of `main()`, never setting `ignore` as a tag (named failure with a reason), and new backlog item m0-015.
+- Review: round 1 **Revise**: `main()`'s handling of a golangci-lint finding had no test (an `if False:` mutation passed everything); `//go:build ignore` made golangci-lint panic instead of a named failure; the handoff dropped the deep-scan risk. Fixed with stub-golangci-lint tests of `main()`, never setting `ignore` as a tag (named failure with a reason), and new backlog item m0-015. Round 2: **Accept** (all 2s); its nit (the ignore reason shown for `... && !ignore`) fixed too.
 - Known risk or unresolved issue:
   - A package whose Go files are all behind a tag or another GOOS passes `just lint` but fails `just arch`: go-arch-lint's deep scan aborts ("build constraints exclude all Go files"). Fixing it needs `.go-arch-lint.yml` (human-owned): m0-015.
   - Tagged and other-platform tests are linted and type-checked but not run (`go test ./...` is host-only). A file needing cgo under another GOOS is only tried with CGO_ENABLED=0 and fails by name.

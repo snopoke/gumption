@@ -130,6 +130,8 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(list(result.unlintable), ["a/gen.go"])
         self.assertIn("//go:build ignore", result.unlintable["a/gen.go"])
         self.assertEqual(next(iter(result.configs)).tags, ("generate",))
+        result = plan({"a/x.go": "//go:build linux && windows && !ignore\npackage a\n"})
+        self.assertIn("no GOOS/GOARCH", result.unlintable["a/x.go"])
 
     def test_files_sharing_a_configuration_are_grouped(self):
         result = plan({"a/x.go": "//go:build prod\npackage a\n",

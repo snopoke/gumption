@@ -264,13 +264,14 @@ def satisfies(path: str, expression: str | None, config: Config,
 
 
 def candidates(expression: str | None, pairs: list[tuple[str, str]],
-               host: tuple[str, str], host_cgo: bool) -> Iterable[Config]:
+               host: tuple[str, str], host_cgo: bool,
+               never_set: frozenset[str] = NEVER_SET) -> Iterable[Config]:
     """Configurations to try, in order of preference."""
     custom: list[str] = []
     if expression is not None:
         _, idents = parse_expression(expression)
         custom = sorted(i for i in idents
-                        if i not in RESERVED | NEVER_SET and not RELEASE_TAG.match(i))
+                        if i not in RESERVED | never_set and not RELEASE_TAG.match(i))
     if len(custom) > MAX_CUSTOM_TAGS:
         raise ConstraintError(f"more than {MAX_CUSTOM_TAGS} custom build tags")
     # The host pair first, then pairs on the host's GOARCH, then the rest.
@@ -297,8 +298,10 @@ def plan(files: dict[str, str], pairs: list[tuple[str, str]], host: tuple[str, s
             result.unlintable[path] = str(err)
             continue
         if chosen is None:
-            uses_ignore = expression is not None and "ignore" in parse_expression(expression)[1]
-            result.unlintable[path] = IGNORE_REASON if uses_ignore else (
+            # The ignore reason only if setting `ignore` would have loaded it.
+            needs_ignore = any(satisfies(path, expression, c, release_tags) for c in
+                               candidates(expression, pairs, host, host_cgo, frozenset()))
+            result.unlintable[path] = IGNORE_REASON if needs_ignore else (
                 "no GOOS/GOARCH from `go tool dist list` and no build tags satisfy its constraints")
             continue
         result.configs.setdefault(chosen, []).append(path)

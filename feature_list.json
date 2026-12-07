@@ -148,7 +148,7 @@
       "area": "guardrails",
       "title": "Lint files behind build constraints",
       "user_visible_behavior": "`just check` lints and checks every hand-written Go file, including files that only build under a build tag or another GOOS/GOARCH, or fails naming the file it cannot lint.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "sk/youthful-rubin-okwnps",
       "depends_on": [
         "m0-013"
@@ -165,7 +165,8 @@
         "Step 2, 2026-12-07: temp cmd/gumption/canary_windows.go with `os.Remove(\"x\")`: `just check` exit 1, `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 tags=none` -> errcheck and gosec G104. Removed.",
         "Step 3: tools/ruleguard/rules.go keeps `//go:build ruleguard` (test_rules_file_keeps_its_build_tag), exempt via .golangci.yml ruleguard.rules (test_reads_the_rules_setting_of_the_real_config); as code it would be `unused` x2. `just check` exit 0: 83 unit tests, `lint constraints: ok (... 1 ruleguard rules file(s) exempt)`, `lint canaries: ok (35 cases)`.",
         "Extra: temp `//go:build linux && windows` file -> `just lint` exit 1, `cannot lint cmd/gumption/canary_never.go`. Mutations of lint_constraints.py (no constrained runs; --build-tags dropped; GOOS env dropped) each fail lint_canaries.py. Tests: scripts/test_lint_constraints.py (18).",
-        "Review round 1 Revise: main() exit status untested; `//go:build ignore` panicked golangci-lint; deepScan risk dropped. Fixed: test_main_fails_on_a_finding / _on_a_warning_even_with_exit_0 (fail under `if False:` mutation); `ignore` never set as a tag, named with a reason (test_ignore_is_never_set); deep scan gap filed as m0-015."
+        "Review round 1 Revise: main() exit status untested; `//go:build ignore` panicked golangci-lint; deepScan risk dropped. Fixed: test_main_fails_on_a_finding / _on_a_warning_even_with_exit_0 (fail under `if False:` mutation); `ignore` never set as a tag, named with a reason (test_ignore_is_never_set); deep scan gap filed as m0-015.",
+        "Review: two rounds by a separate reviewer agent against docs/harness/evaluator-rubric.md; round 1 Revise (fixed), round 2 Accept on 998a0b9 with all 2s. Its nit (`!ignore` in an impossible constraint got the ignore reason) fixed after, test_ignore_is_never_set. CI verify green on 998a0b9: https://github.com/snopoke/gumption/actions/runs/47870158223"
       ],
       "notes": "From the m0-013 review. scripts/lint_constraints.py, run by `just lint`. Tagged/other-GOOS tests are linted, not run. Packages made only of tagged files still fail `just arch` deep scan: m0-015."
     },
