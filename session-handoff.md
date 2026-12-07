@@ -16,7 +16,7 @@
 
 - Known defect: files that do not build on linux/amd64 without tags are not linted (m0-014).
 - Unverified path: none.
-- Risk for the next session: PR #21 touches `.golangci.yml`, so the owner merges it; agents must not. If it is still open, check it for owner review comments first and address them on `sk/youthful-gates-hqotha`.
+- Risk for the next session: PR #21 (m0-013 `passing`, reviewer Accept) touches `.golangci.yml`, so the owner merges it; agents must not. If it is still open, check it for owner review comments first and address them on `sk/youthful-gates-hqotha`.
 
 ## Next Best Step
 

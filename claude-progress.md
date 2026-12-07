@@ -11,9 +11,9 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint, lint-canaries, test)
-- Features passing: 2 / 57 (m0-001, m0-002); m0-013 `in_progress` on PR #21.
+- Features passing: 3 / 57 (m0-001, m0-002, m0-013).
 - m0-001, m0-002: `passing` (PRs #13 and #20 merged by the owner). `just check` includes lint and lint canaries.
-- m0-013: PR #21 (`sk/youthful-gates-hqotha`) touches `.golangci.yml`, so the owner merges it. Status in the PR is set by the reviewer's verdict (see Session 007).
+- m0-013: `passing` on PR #21 (`sk/youthful-gates-hqotha`), reviewer Accept; it touches `.golangci.yml`, so it is ready and waits for the owner to merge.
 - Open human decisions: none. D-001 and D-003 to D-010 decided (PR #12, merged). D-002 decided by the owner in session: rename to **Gumption** (rename PR on `chore/rename-gumption`, closes #2).
 - Current blocker: none. Next ready feature: m0-003 "Module skeletons with ports and enforced import rules"; m0-014 (lint files behind build tags) waits on m0-013.
 
@@ -116,6 +116,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - The script errs towards rejecting: the same text in a string literal or prose fails too (README says so).
   - New backlog item m0-014: files behind build tags or other platforms are not linted by `./...`.
 - Verification run: all six m0-013 steps; see its `evidence`. `just check` exit 0. CI `verify` green on 6a0a017.
-- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). Round 2 Revise (makezero `nozero`, bodyclose `//bodyclose:handled`; the builder then found unparam's loose generated check). Round 3 Revise (`nozero` on a later line of a block comment; revive also skips files with a generated line anywhere). Round 4 Revise (`nozeroé`: Go's `\b` is ASCII-only). All fixed; the final verdict is in the PR description.
+- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). Round 2 Revise (makezero `nozero`, bodyclose `//bodyclose:handled`; the builder then found unparam's loose generated check). Round 3 Revise (`nozero` on a later line of a block comment; revive also skips files with a generated line anywhere). Round 4 Revise (`nozeroé`: Go's `\b` is ASCII-only). Round 5: **Accept** (all 2s); its optional nit (a carriage return inside a block-comment `nozero`) is fixed too.
+- Lesson for agents: when a Python check mirrors a Go parser, compare character classes (`\b`, `\s`, case) and line handling with the Go source; the gaps in rounds 3 and 4 were all of that kind.
 - Known risk or unresolved issue: other linters may gain directives of their own in a golangci-lint upgrade; the bump PR should grep the new versions for comment parsing (round 2 grepped every enabled linter in 2.15.0).
 - Next best step: the owner merges PR #21. Then m0-003.

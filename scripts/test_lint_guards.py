@@ -174,6 +174,7 @@ class CheckNolintMainTest(unittest.TestCase):
         got = check_nolint.violations("package a\n\nx() /*\n\n  NoZero\n*/\n")
         self.assertEqual(got, [(3, "nozero comments are not allowed")])
         self.assertTrue(check_nolint.violations("package a\n\nx() /*\n nozero\u00e9 */\n"))
+        self.assertEqual(self.run_main(b"package a\n\nx() /*\n\t\tnoz\rero */\n"), 1)
 
     def test_clean_and_generated_files_pass(self):
         self.assertEqual(self.run_main(b"package a\n\nx() //nolint:errcheck // best effort\n"), 0)

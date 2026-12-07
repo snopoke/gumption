@@ -131,8 +131,10 @@ def violations(text: str) -> list[tuple[int, str]]:
                 found.append((number, reason))
         if LINE.search(line):
             found.append((number, "line directives are not allowed in hand-written code"))
-    for match in BLOCK_NOZERO.finditer(text):
-        number = text.count("\n", 0, match.start()) + 1
+    # Go drops carriage returns from block comments too; line numbers are kept.
+    bare = text.replace("\r", "")
+    for match in BLOCK_NOZERO.finditer(bare):
+        number = bare.count("\n", 0, match.start()) + 1
         if (number, "nozero comments are not allowed") not in found:
             found.append((number, "nozero comments are not allowed"))
     return found
