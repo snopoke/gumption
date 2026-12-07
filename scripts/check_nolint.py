@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail if Go code switches off a lint rule that may never be switched off.
+"""Fail if Go code switches off a lint rule in a way the project does not allow.
 
 nolintlint already requires every //nolint to name its linter and give a
 reason. That is not enough for the structural rules: `//nolint:funlen // big`
@@ -16,16 +16,42 @@ that looks like a directive:
 
     //nolint:name[,name...] // reason
 
-with lower-case ASCII names and no spaces before the reason's `//`. Two more
-ways around the rules are rejected: revive's own `//revive:disable` and
-`//revive:enable` comments, and `//line` and `/*line` directives, which move
-reported positions and make funlen miscount.
+with lower-case ASCII names and no spaces before the reason's `//`.
+
+Some linters also honour suppression comments of their own, which name no
+linter for nolintlint to check and need no reason. All of them are rejected,
+so //nolint stays the only way to silence a finding:
+
+    #nosec, //gosec:      gosec (.golangci.yml also sets gosec `nosec: true`)
+    //exhaustive:         exhaustive (ignore, enforce, defrequire)
+    //lint:               nilerr (staticcheck's ignore and file-ignore too,
+                          though golangci-lint does not apply them today)
+    //revive:             revive (disable, enable)
+    @contextcheck(        contextcheck (req_has_ctx)
+    //nozero              makezero (any comment that starts with "nozero")
+    //bodyclose:          bodyclose (handled, on a function's doc comment)
+
+contextcheck also skips a whole function whose doc comment starts with
+"//nolint:" and contains the word "contextcheck" anywhere, the reason
+included. So a //nolint whose reason mentions contextcheck must also list it.
+And unparam skips a whole file whose first comment contains "Code generated"
+or "DO NOT EDIT" anywhere, and revive skips a file with a line of the form
+"// Code generated ... DO NOT EDIT." anywhere, so a hand-written file may not
+contain either phrase at all.
+
+They are matched as loosely as nolint (any letter case, extra slashes and
+spaces, block comments). makezero reads a block comment's text with the `/*`
+and leading blank lines removed, so `nozero` is also rejected when it opens a
+block comment on a later line than the `/*`. `//line` and `/*line`
+directives are rejected too: they move reported positions and make funlen
+miscount.
 
 Generated files are skipped, because golangci-lint does not lint them either
 (.golangci.yml, `generated: strict`): the standard "// Code generated ... DO
 NOT EDIT." line comment must come before the package clause. When in doubt
 (a block comment, byte-order mark or carriage return before the package
-clause) the file is checked.
+clause) the file is checked. Files are read with newline="", so a lone
+carriage return is not taken for a line break: Go does not end a line there.
 
 Usage: check_nolint.py FILE...   (run by `just lint` on every Go file)
 """
@@ -41,7 +67,23 @@ FORBIDDEN = {"funlen", "revive", "gocritic", "all", "nolintlint"}
 NOLINT = re.compile(r"//[/\s]*nolint", re.IGNORECASE)
 # The one accepted spelling, anchored where NOLINT matched.
 CANONICAL = re.compile(r"//nolint:([a-z0-9]+(?:,[a-z0-9]+)*) // \S")
-REVIVE = re.compile(r"//[/\s]*revive\s*:", re.IGNORECASE)
+# A linter's own directive, written as loosely as golangci-lint reads nolint.
+OWN_DIRECTIVES = [(re.compile(r"#\s*nosec", re.IGNORECASE), "#nosec comments are not allowed")] + [
+    (re.compile(rf"(?://|/\*)[/\s]*{tool}\s*:", re.IGNORECASE), f"//{tool}: directives are not allowed")
+    for tool in ("gosec", "exhaustive", "lint", "revive", "bodyclose")
+] + [
+    (re.compile(r"@\s*contextcheck", re.IGNORECASE), "@contextcheck annotations are not allowed"),
+    # re.ASCII: Go's \b counts only ASCII as word characters, so `nozeroé`
+    # still matches makezero's `^\s*nozero\b`.
+    (re.compile(r"(?://|/\*)[/\s]*nozero\b", re.IGNORECASE | re.ASCII), "nozero comments are not allowed"),
+    (
+        re.compile(r"Code generated|DO NOT EDIT"),
+        "hand-written files must not say 'Code generated' or 'DO NOT EDIT' (unparam and revive skip them)",
+    ),
+]
+# makezero matches `^\s*nozero\b` against a block comment's text, which can
+# start on a later line than its `/*`.
+BLOCK_NOZERO = re.compile(r"/\*\s*nozero\b", re.IGNORECASE | re.ASCII)
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
 GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")
@@ -82,17 +124,26 @@ def violations(text: str) -> list[tuple[int, str]]:
             names = {"all" if n.startswith("all") else n for n in canonical.group(1).split(",")}
             for name in sorted(names & FORBIDDEN):
                 found.append((number, f"//nolint:{name} is not allowed"))
-        if REVIVE.search(line):
-            found.append((number, "//revive: directives are not allowed"))
+            if "contextcheck" in line and "contextcheck" not in names:
+                found.append((number, "a //nolint that mentions contextcheck must list it"))
+        for pattern, reason in OWN_DIRECTIVES:
+            if pattern.search(line):
+                found.append((number, reason))
         if LINE.search(line):
             found.append((number, "line directives are not allowed in hand-written code"))
+    # Go drops carriage returns from block comments too; line numbers are kept.
+    bare = text.replace("\r", "")
+    for match in BLOCK_NOZERO.finditer(bare):
+        number = bare.count("\n", 0, match.start()) + 1
+        if (number, "nozero comments are not allowed") not in found:
+            found.append((number, "nozero comments are not allowed"))
     return found
 
 
 def main(paths: list[str]) -> int:
     failed = False
     for path in paths:
-        with open(path, encoding="utf-8") as handle:
+        with open(path, encoding="utf-8", newline="") as handle:
             for number, reason in violations(handle.read()):
                 print(f"{path}:{number}: {reason} (fix the code instead)", file=sys.stderr)
                 failed = True

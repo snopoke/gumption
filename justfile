@@ -53,7 +53,10 @@ vet:
 # Strict lint preset (.golangci.yml): errcheck, gosec, exhaustive switches, no
 # naked goroutines outside internal/platform, functions over 80 lines, files
 # over 500 lines. scripts/check_nolint.py rejects //nolint for the size and
-# goroutine rules. A golangci-lint warning (unknown linter, bad config) fails.
+# goroutine rules and linters' own suppression comments (#nosec, //gosec:,
+# //exhaustive:, //lint:, //revive:, @contextcheck, //nozero, //bodyclose:).
+# A golangci-lint warning (unknown linter, bad config) fails. --config names
+# the config, so no other .golangci.* file can shadow it.
 lint:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -65,7 +68,7 @@ lint:
     mkdir -p "$GOLANGCI_LINT_CACHE"
     find "$cache" -mindepth 1 -maxdepth 1 ! -name "$key" -exec rm -rf {} +
     status=0
-    out="$(golangci-lint run ./... 2>&1)" || status=$?
+    out="$(golangci-lint run --config .golangci.yml ./... 2>&1)" || status=$?
     printf '%s\n' "$out"
     if grep -Eq 'level=(warning|error)' <<<"$out"; then
       echo "lint: golangci-lint reported a warning or error (above)" >&2
