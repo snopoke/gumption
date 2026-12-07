@@ -51,25 +51,24 @@ func parseInteger(s string) (int64, error) {
 	return i, nil
 }
 
+// maxExponent bounds the exponents parseInteger works with. Larger ones are
+// clamped to it: a mantissa has at most a few million digits, so a non-zero
+// value is still out of range (positive exponent) or not an integer
+// (negative), and the arithmetic in parseInteger cannot overflow.
+const maxExponent = 1 << 40
+
 // splitExponent splits a JSON number without its sign into mantissa and
-// exponent. An exponent too large for int64 is clamped: its sign alone
-// decides the result, because the mantissa has at most a few million digits.
+// exponent. An exponent outside int64 is not an integer, whatever the
+// mantissa: the JSON Schema validator (big.Rat) cannot read it either, and
+// the two must agree.
 func splitExponent(s string) (string, int64, error) {
 	i := strings.IndexAny(s, "eE")
 	if i < 0 {
 		return s, 0, nil
 	}
-	mant, expText := s[:i], s[i+1:]
-	exp, err := strconv.ParseInt(expText, 10, 64)
+	exp, err := strconv.ParseInt(s[i+1:], 10, 64)
 	if err != nil {
-		var numErr *strconv.NumError
-		if !errors.As(err, &numErr) || !errors.Is(numErr.Err, strconv.ErrRange) {
-			return "", 0, errNotInteger
-		}
-		exp = 1 << 40
-		if strings.HasPrefix(expText, "-") {
-			exp = -exp
-		}
+		return "", 0, errNotInteger
 	}
-	return mant, exp, nil
+	return s[:i], min(max(exp, -maxExponent), maxExponent), nil
 }

@@ -3,7 +3,9 @@ package domain
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"regexp"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -112,8 +114,8 @@ func decodeTags(raw json.RawMessage) (map[string]string, *ValidationError) {
 		return nil, err
 	}
 	tags := make(map[string]string, len(obj))
-	for k, v := range obj {
-		if tags[k], err = decodeString("tags."+k, v); err != nil {
+	for _, k := range slices.Sorted(maps.Keys(obj)) { // sorted: the error names the same tag every time
+		if tags[k], err = decodeString("tags."+k, obj[k]); err != nil {
 			return nil, err
 		}
 	}

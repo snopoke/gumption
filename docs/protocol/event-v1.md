@@ -43,14 +43,18 @@ must agree on, and a test fails if they ever disagree.
 or null for "server computes it"). A frame has optional `filename` (512),
 `function` (256), `module` (256), `lineno` (integer 0–2,147,483,647),
 `context_line` (256) and `in_app` (boolean); so a full stack carries at most
-64,000 characters of frame text, the design's 64 KB budget.
+64,000 characters of frame text: the design's 64 KB budget, counted in
+characters (code points) like every other limit, so up to 4 bytes each.
 
 General rules:
 
 - Lengths count Unicode code points, not bytes.
 - An integer may be written in any JSON form without a fraction: `2`, `2.0`
-  and `2e0` are the same. `null` is never a valid value, except for
-  `error.fingerprint`.
+  and `2e0` are the same. An exponent outside the 64-bit integer range
+  (`0e99999999999999999999`) is rejected even when the value is zero; the
+  Go JSON Schema validator the server tests against cannot read it, and
+  some other validators accept it. SDKs never need one. `null` is never a valid value of a named field,
+  except `error.fingerprint`.
 - Fields the schema does not name are ignored, so a newer SDK can add an
   optional field without being rejected by an older server.
 - Tag limits apply per event; the per-run limit across a run's events is

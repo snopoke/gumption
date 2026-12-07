@@ -115,6 +115,10 @@ func TestParseEventIntegerSpellings(t *testing.T) {
 		"0": "attempt", "-0.0": "attempt", "1.5": "attempt", "15e-1": "attempt", "-1": "attempt",
 		"1e-99999999999999999999": "attempt", "1e99999999999999999999": "attempt",
 		"9223372036854775808": "attempt", "92233720368547758070e-1": "attempt", "1e19": "attempt",
+		"1e9223372036854775807": "attempt", "-1e9223372036854775807": "attempt",
+		"12e9223372036854775806": "attempt", "10e9223372036854775807": "attempt",
+		"0e99999999999999999999": "attempt", "0e9223372036854775807": "attempt",
+		"10e-9223372036854775808": "attempt", "1e1099511627776": "attempt",
 	}
 	for num, field := range cases {
 		t.Run(num, func(t *testing.T) {

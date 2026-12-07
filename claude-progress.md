@@ -11,22 +11,12 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 5 / 58 (m0-001, m0-002, m0-013, m0-003 merged in PRs #13, #20, #21, #23; m0-014 on PR #24).
-- m0-014: `passing` on PR #24, reviewer Accept, ready for the owner to merge (`sk/youthful-rubin-okwnps`): `just lint` also lints Go files behind build tags or another GOOS/GOARCH (`scripts/lint_constraints.py`), or fails naming the file it cannot load.
+- Features passing: 5 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014 merged in PRs #13, #20, #21, #23, #24).
+- m0-004: `in_progress` on PR #25 (`sk/eloquent-goodall-hu586n`): `schema/event.v1.json`, fixtures in `schema/fixtures/`, `domain.ParseEvent`/`domain.Validate`, and an agreement test in `internal/ingest`. Touches `/schema/` (human-owned): the owner merges.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
-- Current blocker: none. After m0-014: m0-004 (priority 4, ready now).
+- Current blocker: none. After m0-004: m0-015 (priority 5, ready).
 
 ## Session Log
-
-### Session 005 (harness)
-
-- Date: 2026-11-26
-- Goal: keep the files every session reads from growing with the project (owner request).
-- Completed: `DECISIONS.md` keeps open entries in full and decided ones as one line each; the full decided text moved to `docs/decisions/archive.md`. `claude-progress.md` keeps the last 5 sessions; older ones go to `docs/progress/YYYY-MM.md`. Evidence items are capped at 400 characters and 15 per feature. Fully passing milestones move to `docs/features/<milestone>.json`, which `check_harness.py` and `session-brief.sh` also read. `AGENTS.md` end-of-session steps, the clean-state checklist and `docs/harness/README.md` describe the new rules.
-- Verification run: `python3 scripts/check_harness.py` and its unit tests (25, including 12 new canaries). `mise` was not available in this container, so `just check` runs in CI only; no Go code changed.
-- Commits: `chore(harness): cap the size of files read at session start`.
-- Known risk or unresolved issue: none. PR #17 merged first; its D-002 update was carried into `docs/decisions/archive.md` and the one-line D-002 and D-008 entries when merging main.
-- Next best step: m0-002.
 
 ### Session 006
 
@@ -127,3 +117,28 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - A package whose Go files are all behind a tag or another GOOS passes `just lint` but fails `just arch`: go-arch-lint's deep scan aborts ("build constraints exclude all Go files"). Fixing it needs `.go-arch-lint.yml` (human-owned): m0-015.
   - Tagged and other-platform tests are linted and type-checked but not run (`go test ./...` is host-only). A file needing cgo under another GOOS is only tried with CGO_ENABLED=0 and fails by name.
 - Next best step: owner merges PR #24; then m0-004 (or m0-015 before the first all-tagged package).
+
+### Session 010
+
+- Date: 2026-12-07
+- Goal: m0-004 "Event protocol v1 schema and domain event types".
+- Completed (PR #25, branch `sk/eloquent-goodall-hu586n`):
+  - `schema/event.v1.json` (JSON Schema 2020-12): every field of the design example, the 8 types, tag limits, stack limits, per-type rules.
+  - `schema/fixtures/`: 25 valid, 91 invalid (`invalid/<field>--<reason>.json`; the domain test checks the blamed field).
+  - `internal/domain`: `Event`, `EventType`, `ErrorInfo`, `Frame`, `ValidationError`, limit constants; `ParseEvent` (strict decode, then `Validate`); `Validate`; `parseInteger` (any JSON integer spelling, no big-number arithmetic).
+  - `internal/ingest/schema_agreement_test.go`: schema (`santhosh-tekuri/jsonschema/v6`, date-time assertion on) and `ParseEvent` on every fixture plus 24,021 single-field mutations.
+  - `docs/protocol/event-v1.md`, `schema/fixtures/README.md`, module `AGENTS.md` files.
+- Agent decisions (contract choices; the owner reviews them on PR #25 through CODEOWNERS):
+  - Unknown fields are accepted and ignored, so a newer SDK can add an optional field without an older server rejecting its events.
+  - An event over a limit is rejected, not truncated by the server; SDKs truncate (design: "Stack traces are truncated to 50 frames and 64 KB"). Truncating on the server would make the schema and the validator disagree by design. Cost: a `failed` event from a non-conforming SDK is lost, and its run later shows as stale.
+  - Limits the design does not give: identifiers 1–255 characters, `error.message` 8,192, frame fields filename 512 / function, module, context_line 256, `attempt` and `lineno` up to 2^31−1, `duration_ms` up to 2^53−1, fingerprint 1–128.
+  - "64 KB" of stack is 64,000 characters (code points) of frame text, from the per-field frame limits; JSON Schema cannot measure bytes. Up to about 256 KB in UTF-8.
+  - `error` required on `failed`, allowed on `failed`/`retried`/`rejected` only; `worker_id` required on `started` and `heartbeat` (lost-run detection); `event_id` strictly UUIDv7; `ts` RFC 3339 with an offset, years 1970–9999.
+  - Tag limits are checked per event; the per-run limit belongs to the merge rules.
+  - The agreement test lives in `internal/ingest`: domain may not import third-party modules, even in tests (`.go-arch-lint.yml`).
+  - Number exponents outside int64 are rejected even for zero, as the Go schema validator does (Python `jsonschema` accepts `0e99999999999999999999`); no fixture for it, since fixtures must not depend on the validator.
+- Verification run: see m0-004 `evidence`. A cross-check with Python `jsonschema` 4.26 (not in CI) agreed on every fixture except Feb 29/30 dates, which it accepts without its optional date-time package, as the schema's description says.
+- Review: round 1 **Revise**: `ParseEvent` panicked on `1e9223372036854775807` (int64 overflow in `parseInteger`); zero with an exponent beyond int64 disagreed with the schema; Python-style `$` lets a trailing newline through `event_id`/`ts`; contract choices unrecorded; random order of tag decode errors; two doc nits. All fixed (exponent rejected or clamped; `maxLength` 36 and `not: {pattern: "\\n"}`; sorted tags; extreme exponents and trailing newlines added to the mutation set and fixtures).
+- Lessons for agents: the mutation test found a real drift during development (the schema's `ts` pattern allowed years before 1970). Its value list must include extreme inputs (huge exponents); round 1 found what it lacked.
+- Known risk or unresolved issue: `Frame.Lineno` 0 and `InApp` false also mean absent (noted in `internal/domain/AGENTS.md` for the fingerprint feature).
+- Next best step: the owner reviews and merges PR #25; then m0-015.

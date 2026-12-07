@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -83,12 +84,7 @@ func validateTags(e Event) *ValidationError {
 	if len(e.Tags) > MaxTags {
 		return invalid("tags", fmt.Sprintf("at most %d keys", MaxTags))
 	}
-	keys := make([]string, 0, len(e.Tags))
-	for k := range e.Tags {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	for _, k := range keys {
+	for _, k := range slices.Sorted(maps.Keys(e.Tags)) {
 		if n := utf8.RuneCountInString(k); n < 1 || n > MaxTagKeyLength {
 			return invalid("tags", fmt.Sprintf("key %q must be 1 to %d characters", k, MaxTagKeyLength))
 		}
