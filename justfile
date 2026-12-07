@@ -11,7 +11,7 @@ default:
     @just --list
 
 # Run every verification step. Must stay green on main.
-check: harness fmt-check build vet lint lint-canaries test
+check: harness fmt-check build vet lint lint-canaries arch arch-canaries test
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
@@ -82,6 +82,16 @@ lint:
 # Prove each lint rule still fires, on throwaway files outside the repo.
 lint-canaries:
     python3 scripts/lint_canaries.py
+
+# Module import rules (docs/design.md -> Modules and boundaries, ADR 0002),
+# encoded in .go-arch-lint.yml. Fails on a forbidden import and on a Go file
+# that belongs to no component.
+arch:
+    go-arch-lint check --output-color=false
+
+# Prove .go-arch-lint.yml allows exactly what the design table allows.
+arch-canaries:
+    python3 scripts/arch_canaries.py
 
 test:
     go test ./...

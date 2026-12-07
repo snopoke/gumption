@@ -90,6 +90,14 @@ class CheckHarnessTest(unittest.TestCase):
         (mod / "AGENTS.md").write_text("x\n" * 151)
         self.assertTrue(any("151 lines" in e for e in check_harness.check(self.tmp)))
 
+    def test_module_port_go_required(self):
+        mod = self.tmp / "internal" / "domain"
+        mod.mkdir(parents=True)
+        (mod / "AGENTS.md").write_text("# domain\n")
+        self.assertTrue(any("missing port.go" in e for e in check_harness.check(self.tmp)))
+        (mod / "port.go").write_text("package domain\n")
+        self.assertEqual(check_harness.check(self.tmp), [])
+
     def edit_decisions(self, fn):
         p = self.tmp / "DECISIONS.md"
         p.write_text(fn(p.read_text()))
