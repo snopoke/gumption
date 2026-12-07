@@ -17,7 +17,7 @@ contracts, and answer the questions in [`DECISIONS.md`](DECISIONS.md).
 
 ## Development
 
-The toolchain (Go, Node, Python, just, golangci-lint) is pinned in
+The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint) is pinned in
 [`mise.toml`](mise.toml). Install [mise](https://mise.jdx.dev), then:
 
 ```bash
@@ -57,5 +57,18 @@ not linted; looser headers do not count.
 `just lint-canaries` runs the real config against throwaway files, one per
 rule the design names, and fails if a rule stops firing or a limit moves.
 When a rule changes, its canary in `scripts/lint_canaries.py` changes with it.
+
+### Module boundaries
+
+Each module under `internal/<m>/` has a port (the root package, `port.go`)
+and implementations in subpackages
+([ADR 0002](docs/adr/0002-module-ports-and-implementations.md)); read the
+module's `AGENTS.md` before changing it. `just arch` runs go-arch-lint with
+[`.go-arch-lint.yml`](.go-arch-lint.yml), which encodes the "May import" column
+of `docs/design.md` → Modules and boundaries: a module may import only the
+ports its row names, never another module's implementation, and a Go file that
+belongs to no component fails. `just arch-canaries` checks that the config
+allows exactly what the design table allows, by running it on a generated
+module where every package imports every other one.
 
 If mise is not activated in your shell, prefix commands with `mise exec --`.

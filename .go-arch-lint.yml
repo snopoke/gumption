@@ -1,0 +1,177 @@
+# Import rules: docs/design.md -> Modules and boundaries, "May import" column,
+# with the port/implementation split of docs/adr/0002. Run by `just arch`
+# (part of `just check`). scripts/arch_canaries.py checks that this file
+# allows exactly what the design table allows, no more and no less.
+#
+# Each module has two components:
+#   <m>       internal/<m>      the port (port.go and its package)
+#   <m>-impl  internal/<m>/**   implementations: adapters, plugins, generated code
+# A port may import the ports its design cell names, and itself (so that an
+# external test package, <m>_test, can import <m>). An implementation may
+# import its own module (port and other implementation packages) plus the
+# same ports; go-arch-lint does not allow a component to import itself unless
+# it is listed. Nothing imports another module's
+# implementation; only cmd/gumption wires implementations together.
+# Third-party modules: never in platform or domain (ports or
+# implementations); allowed everywhere else.
+#
+# internal/<m>/** also matches the root package. go-arch-lint gives a file to
+# the matching component with the fewest files, and on a tie (a module with no
+# subpackage yet) to the longer name, <m>-impl. That is harmless: <m>-impl
+# allows what <m> allows plus <m>'s own subpackages, and there are none yet.
+# Imports are checked by target path, so another module that may use the <m>
+# port can import internal/<m> but never internal/<m>/<sub>.
+#
+# A Go file outside every component fails the check, so a new module, a
+# plugins/ directory or a new command needs an entry here first.
+#
+# No exclude or excludeFiles: every Go file, tests included, is checked
+# (scripts/arch_canaries.py rejects both keys, and any other top-level key
+# than the ones used below).
+#
+# This file is human-owned (.github/CODEOWNERS). Never add an allowance or an
+# exclusion to get a change through: propose an ADR.
+version: 3
+workdir: .
+allow:
+  depOnAnyVendor: false
+  deepScan: true
+
+vendors:
+  ruleguard-dsl: { in: github.com/quasilyte/go-ruleguard/dsl }
+
+components:
+  platform: { in: internal/platform }
+  platform-impl: { in: internal/platform/** }
+  domain: { in: internal/domain }
+  domain-impl: { in: internal/domain/** }
+  ingest: { in: internal/ingest }
+  ingest-impl: { in: internal/ingest/** }
+  eventstore: { in: internal/eventstore }
+  eventstore-impl: { in: internal/eventstore/** }
+  metastore: { in: internal/metastore }
+  metastore-impl: { in: internal/metastore/** }
+  query: { in: internal/query }
+  query-impl: { in: internal/query/** }
+  identity: { in: internal/identity }
+  identity-impl: { in: internal/identity/** }
+  alerting: { in: internal/alerting }
+  alerting-impl: { in: internal/alerting/** }
+  notify: { in: internal/notify }
+  notify-impl: { in: internal/notify/** }
+  probes: { in: internal/probes }
+  probes-impl: { in: internal/probes/** }
+  api: { in: internal/api }
+  api-impl: { in: internal/api/** }
+  # Only the single binary (design: one Go binary); another command needs
+  # its own component.
+  cmd: { in: cmd/gumption/** }
+  # Lint rules (build tag ruleguard), loaded by golangci-lint, never built.
+  lint-rules: { in: tools/** }
+
+deps:
+  # platform: stdlib only
+  platform:
+    mayDependOn: [platform]
+  platform-impl:
+    mayDependOn: [platform, platform-impl]
+  # domain: `platform`
+  domain:
+    mayDependOn: [domain, platform]
+  domain-impl:
+    mayDependOn: [domain, domain-impl, platform]
+  # ingest: `domain`, `eventstore` port, `metastore` port
+  ingest:
+    mayDependOn: [ingest, domain, eventstore, metastore]
+    anyVendorDeps: true
+  ingest-impl:
+    mayDependOn: [ingest, ingest-impl, domain, eventstore, metastore]
+    anyVendorDeps: true
+  # eventstore: `domain`
+  eventstore:
+    mayDependOn: [eventstore, domain]
+    anyVendorDeps: true
+  eventstore-impl:
+    mayDependOn: [eventstore, eventstore-impl, domain]
+    anyVendorDeps: true
+  # metastore: `domain`
+  metastore:
+    mayDependOn: [metastore, domain]
+    anyVendorDeps: true
+  metastore-impl:
+    mayDependOn: [metastore, metastore-impl, domain]
+    anyVendorDeps: true
+  # query: `domain`, `eventstore` port
+  query:
+    mayDependOn: [query, domain, eventstore]
+    anyVendorDeps: true
+  query-impl:
+    mayDependOn: [query, query-impl, domain, eventstore]
+    anyVendorDeps: true
+  # identity: `domain`, `metastore` port
+  identity:
+    mayDependOn: [identity, domain, metastore]
+    anyVendorDeps: true
+  identity-impl:
+    mayDependOn: [identity, identity-impl, domain, metastore]
+    anyVendorDeps: true
+  # alerting: `domain`, `query`, `metastore` port, `notify` port
+  alerting:
+    mayDependOn: [alerting, domain, query, metastore, notify]
+    anyVendorDeps: true
+  alerting-impl:
+    mayDependOn: [alerting, alerting-impl, domain, query, metastore, notify]
+    anyVendorDeps: true
+  # notify: `domain`
+  notify:
+    mayDependOn: [notify, domain]
+    anyVendorDeps: true
+  notify-impl:
+    mayDependOn: [notify, notify-impl, domain]
+    anyVendorDeps: true
+  # probes: `domain`, `ingest` sink
+  probes:
+    mayDependOn: [probes, domain, ingest]
+    anyVendorDeps: true
+  probes-impl:
+    mayDependOn: [probes, probes-impl, domain, ingest]
+    anyVendorDeps: true
+  # api: service ports only, never adapters
+  api:
+    mayDependOn: [api, ingest, query, identity, alerting, notify, probes]
+    anyVendorDeps: true
+  api-impl:
+    mayDependOn: [api, api-impl, ingest, query, identity, alerting, notify, probes]
+    anyVendorDeps: true
+  # The binary's entrypoint wires every module and plugin together.
+  cmd:
+    mayDependOn:
+      - cmd
+      - platform
+      - platform-impl
+      - domain
+      - domain-impl
+      - ingest
+      - ingest-impl
+      - eventstore
+      - eventstore-impl
+      - metastore
+      - metastore-impl
+      - query
+      - query-impl
+      - identity
+      - identity-impl
+      - alerting
+      - alerting-impl
+      - notify
+      - notify-impl
+      - probes
+      - probes-impl
+      - api
+      - api-impl
+    anyVendorDeps: true
+  lint-rules:
+    canUse: [ruleguard-dsl]
+    # Deep scan type-checks packages, and the ruleguard build tag hides
+    # every file from a normal build.
+    deepScan: false

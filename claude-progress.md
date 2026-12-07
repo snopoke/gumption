@@ -10,43 +10,13 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Repository root: repository checkout root (contains `AGENTS.md`)
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
-- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint, lint-canaries, test)
-- Features passing: 3 / 57 (m0-001, m0-002, m0-013).
-- m0-001, m0-002: `passing` (PRs #13 and #20 merged by the owner). `just check` includes lint and lint canaries.
-- m0-013: `passing` on PR #21 (`sk/youthful-gates-hqotha`), reviewer Accept; it touches `.golangci.yml`, so it is ready and waits for the owner to merge.
-- Open human decisions: none. D-001 and D-003 to D-010 decided (PR #12, merged). D-002 decided by the owner in session: rename to **Gumption** (rename PR on `chore/rename-gumption`, closes #2).
-- Current blocker: none. Next ready feature: m0-003 "Module skeletons with ports and enforced import rules"; m0-014 (lint files behind build tags) waits on m0-013.
+- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint, lint-canaries, arch, arch-canaries, test)
+- Features passing: 4 / 57 (m0-001, m0-002, m0-013 merged in PRs #13, #20, #21; m0-003 on PR #23).
+- m0-003: `passing` on PR #23 (`sk/optimistic-babbage-w3x8lx`), reviewer Accept: 11 module skeletons, `.go-arch-lint.yml`, ADR 0002 (proposed). It touches human-owned paths, so it is ready and waits for the owner to merge.
+- Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
+- Current blocker: none. After m0-003: m0-014 (priority 4, ready now) or m0-004.
 
 ## Session Log
-
-### Session 003
-
-- Date: 2026-11-26
-- Goal: apply the owner's decision answers, then implement m0-001.
-- Completed:
-  - All ten `needs-human` issues had answers from `snopoke`. D-001 and D-003 to D-010 are recorded as decided and applied on `chore/apply-decisions-d001-d010`, PR #12 (merged by the owner; closed #1 and #3 to #10). That PR adds `LICENSE` (Apache-2.0), new feature m4-010 (lite PostgreSQL/TimescaleDB EventStore, required by m4-009), gate text for D-006/D-007/D-008, and resolved open questions in `docs/design.md`.
-  - D-002: the owner asked for a collision check. It was posted on issue #2 (risk medium-high; recommends renaming, with "taskscope" as the top candidate). The entry stays open.
-  - m0-001 on `feat/m0-001-toolchain`, PR #13: `go.mod`, `cmd/gumption` (`version` and `help`, tested), `mise.toml`, `justfile` (`just check`), and `init.sh`/`verify.sh`/CI now run on the pinned toolchain.
-- Supporting fix: `scripts/test_check_harness.py` had three canaries that assumed `features[0]` had no owner, no evidence and was not passing. They failed as soon as m0-001 went `in_progress`. Each now sets its own precondition and asserts the same rule.
-- Agent decisions:
-  - Module path is `github.com/snopoke/gumption`, matching the decided name. The repo URL differs until the owner renames the repo; that only matters for external `go get`.
-  - Pinned versions are the latest stable releases per `mise latest`, except Python 3.13. Python 3.13 is the top of the D-007 matrix; 3.15 is too new for the SDK.
-  - `init.sh` start command is `version` until a `serve` command exists.
-  - `just check` also runs a gofmt check.
-- Verification run: on a fresh clone, `mise install`, `go run ./cmd/gumption version`, `just check` and `./init.sh` all exit 0. Canaries (gofmt, failing test, vet, harness) each made `just check` fail. CI `verify` is green on PR #13. Details are in the m0-001 `evidence`.
-- Commits (PR #13, rebuilt): `chore(features): start m0-001`, `feat(tooling): Go module, gumption binary, mise toolchain and just check`, `chore(decisions): link D-002 collision report`, `docs(progress): m0-001 evidence, session 003 log and handoff`. Also the decisions commit (PR #12) and `chore: rename the project to Gumption (D-002)` on `chore/rename-gumption`.
-- Review: reviewer agent returned Revise. The main finding was that `go build ./...` had written a 2.4 MB `conveyor` binary that `git add -A` committed. Removed. The owner then authorized a force-push, so the branch was rebuilt from `main` and the binary is in no commit. Also fixed: building with `-o /dev/null`, and gitignoring `/conveyor`. Also fixed: exact Python pin, robust gofmt recipes, init.sh `mise env` failure handling, `just run` quoting, empty-stdout assertions. Lesson for agents: check `git status` before `git add -A`. Re-review: **Accept** (single 1 in Handoff, fixed).
-- Known risk or unresolved issue:
-  - The owner merged PR #12 before the D-002 report-link commit reached it; that commit was carried into PR #13 (cherry-pick) after merging `main`.
-  - D-009 = C means sessions start only when the owner starts them.
-- Next best step:
-  - If PR #13 is merged or approved, set m0-001 to `passing` and start m0-002.
-  - If the owner requests changes, address them on `feat/m0-001-toolchain`.
-- Late in the session the owner (in chat) answered D-002: rename to Gumption, and asked for the force-push.
-  - Recorded D-002 as decided.
-  - Renamed docs, harness and backlog on `chore/rename-gumption`. Excluded: GitHub URLs (`snopoke/conveyor`), decision history, the progress log, and the files PR #13 owns.
-  - Rebuilt PR #13 with `cmd/gumption` and module `github.com/snopoke/gumption`, then re-verified on a fresh clone.
-- The owner renamed the GitHub repository to `snopoke/gumption`. All links in `DECISIONS.md`, `feature_list.json` and the handoff were updated; older session entries above keep the old URLs, which GitHub redirects.
 
 ### Session 004
 
@@ -120,3 +90,30 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Lesson for agents: when a Python check mirrors a Go parser, compare character classes (`\b`, `\s`, case) and line handling with the Go source; the gaps in rounds 3 and 4 were all of that kind.
 - Known risk or unresolved issue: other linters may gain directives of their own in a golangci-lint upgrade; the bump PR should grep the new versions for comment parsing (round 2 grepped every enabled linter in 2.15.0).
 - Next best step: the owner merges PR #21. Then m0-003.
+
+### Session 008
+
+- Date: 2026-12-07
+- Goal: m0-003 "Module skeletons with ports and enforced import rules".
+- Completed (PR #23, branch `sk/optimistic-babbage-w3x8lx`):
+  - `internal/<m>/port.go` (package doc only) and `AGENTS.md` (from the template, about 40 lines) for the 11 Go modules of the design table.
+  - `.go-arch-lint.yml` (go-arch-lint 1.19.3, pinned in `mise.toml`): two components per module, `<m>` (root package = port) and `<m>-impl` (`internal/<m>/**`), plus `cmd` and `lint-rules` (`tools/`). `just arch` and `just arch-canaries` are in `just check`.
+  - `scripts/arch_canaries.py`: parses the design table, generates a module where every port, implementation and nested implementation (each with an external test file) imports every other one, runs the real config and requires exactly the 1901 predicted violations. Rejects `exclude`/`excludeFiles`; checks unmapped files are reported and `internal/` matches the table. Tests in `scripts/test_arch_canaries.py`.
+  - `scripts/check_harness.py`: every `internal/<m>/` needs `port.go`.
+  - ADR 0002 (proposed) and D-011 (#22).
+- Agent decisions (all in ADR 0002, for the owner to approve with the PR):
+  - Root package is the port; implementations are subpackages. Without this, "`eventstore` port" could not be enforced at package level.
+  - Every module a cell names is read as its port only, also bare names (`query`, `domain`), which is narrower than the design's wording.
+  - `api` "service ports" = ingest, query, identity, alerting, notify, probes. "`ingest` sink" = the `ingest` port.
+  - No third-party imports in `platform` or `domain` (domain from its Owns cell, "no I/O").
+  - A port lists itself, so its external test package can import it.
+- Findings about go-arch-lint 1.19.3 (verified in its source, `holder.go`, `checker_imports.go`):
+  - A component does not implicitly allow imports of itself.
+  - A file matching two components goes to the one with fewer files, then the longer name. While a module has no subpackage, its root is classified `<m>-impl`, which is why the canary output says `domain-impl`.
+  - Imports are checked by exact target path.
+  - Deep scan needs type-checked code, so `lint-rules` (build tag) has `deepScan: false` and the canary matrix (full of cycles) runs with deep scan off.
+  - `mayDependOn: []` is rejected.
+- Verification run: all four m0-003 steps; see its `evidence`. `just check` exit 0. Clean-clone `./init.sh` exit 0. CI `verify` green on f44ccb4.
+- Review: round 1 **Block** (Handoff 0: progress, handoff and evidence not updated). It also found two canary holes: `excludeFiles` for tests and `exclude` for a directory both passed. Fixed by adding external test files and nested subpackages to the matrix and rejecting both keys. While fixing, the builder found that a port could not be imported by its own external test package once the module had a subpackage; ports now list themselves. Round 2 **Revise**: a quoted `"exclude":` key passed the regex; `config_problems` now allow-lists the six top-level keys. Round 3: **Accept** (all 2s); the reviewer's extra mutations (YAML alias key, an extra `anyProjectDeps` component) also failed the canary. A later `/code-review` found that `cmd/**` mapped any new command to the all-access component (now `cmd/gumption/**`) and that the canary did not cover `tools/`; both fixed and covered.
+- Known risk or unresolved issue: D-011. Until the owner answers, no module but `domain` may import `platform`, so nothing else can log or start goroutines through it.
+- Next best step: the owner reviews and merges PR #23 and answers D-011. Then m0-014 or m0-004.

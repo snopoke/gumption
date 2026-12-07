@@ -250,6 +250,8 @@ def _module_agents(root: Path, errors: list[str]) -> None:
     if not internal.is_dir():
         return
     for module in sorted(p for p in internal.iterdir() if p.is_dir()):
+        if not (module / "port.go").exists():
+            errors.append(f"{module.relative_to(root)}: missing port.go (the module's public interface)")
         doc = module / "AGENTS.md"
         if not doc.exists():
             errors.append(f"{module.relative_to(root)}: missing AGENTS.md")
