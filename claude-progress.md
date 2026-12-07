@@ -102,12 +102,13 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Date: 2026-12-07
 - Goal: m0-013 "Close remaining lint suppression routes".
 - Completed (PR #21, branch `sk/youthful-gates-hqotha`):
-  - `scripts/check_nolint.py` rejects the linters' own suppression comments: `#nosec`, `//gosec:`, `//exhaustive:`, `//lint:`, `//revive:` and `@contextcheck(`, matched loosely. It also rejects a `//nolint` whose text mentions contextcheck without listing it. It reads files with `newline=""`.
+  - `scripts/check_nolint.py` rejects the linters' own suppression comments: `#nosec`, `//gosec:`, `//exhaustive:`, `//lint:`, `//revive:`, `@contextcheck(`, `//nozero` and `//bodyclose:`, matched loosely. It also rejects a `//nolint` whose text mentions contextcheck without listing it, and "Code generated"/"DO NOT EDIT" in hand-written files. It reads files with `newline=""`.
   - `.golangci.yml`: gosec `nosec: true`. `just lint` and `scripts/lint_canaries.py` pass `--config .golangci.yml`; the canary module carries a decoy `.golangci.json`.
   - Five new canaries (27 cases): `go work(1)`, gosec `#nosec` and `//gosec:disable`, a loose generated header (catches `lax`), and a standard-header control (catches `disable`).
 - Findings, verified against the linters' source and by running them:
   - nilerr honours `//lint:ignore nilerr`; golangci-lint does not apply staticcheck's own `//lint:` directives.
   - contextcheck skips a whole function whose doc comment starts `//nolint:` and contains "contextcheck" anywhere (`docFlag` in kkHAIKE/contextcheck v1.1.6), so `//nolint:unparam // contextcheck noise` silenced it. It also honours `// @contextcheck(req_has_ctx)`.
+  - makezero skips a line with a comment starting `nozero`; bodyclose exempts callers of a function whose doc comment is `//bodyclose:handled`; unparam (mvdan.cc/unparam `generatedDoc`) skips a file whose first comment contains "Code generated" or "DO NOT EDIT" anywhere. Each confirmed with a temporary file.
   - exhaustive reads only exact `//exhaustive:` directives (`ast.ParseDirective`); gosec with `nosec: true` ignores both of its comment forms.
   - Without `--config`, a version-only `.golangci.json` replaced `.golangci.yml` (0 issues on an 81-line function).
 - Agent decisions:
@@ -115,6 +116,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - The script errs towards rejecting: the same text in a string literal or prose fails too (README says so).
   - New backlog item m0-014: files behind build tags or other platforms are not linted by `./...`.
 - Verification run: all six m0-013 steps; see its `evidence`. `just check` exit 0. CI `verify` green on 6a0a017.
-- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). All fixed; round 2 pending at the time of writing; the verdict is in the PR description.
-- Known risk or unresolved issue: other linters may gain directives of their own in a golangci-lint upgrade; the bump PR should grep the new versions for comment parsing.
+- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). Round 2 Revise (makezero `nozero`, bodyclose `//bodyclose:handled`; the builder then found unparam's loose generated check). All fixed; the final verdict is in the PR description.
+- Known risk or unresolved issue: other linters may gain directives of their own in a golangci-lint upgrade; the bump PR should grep the new versions for comment parsing (round 2 grepped every enabled linter in 2.15.0).
 - Next best step: the owner merges PR #21. Then m0-003.

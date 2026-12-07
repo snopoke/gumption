@@ -10,8 +10,9 @@
 # funlen, revive and gocritic findings must not be silenced at all:
 # scripts/check_nolint.py (part of `just lint`) rejects //nolint for them,
 # every other spelling of //nolint, the linters' own suppression comments
-# (#nosec, //gosec:, //exhaustive:, //lint:, //revive:, @contextcheck) and
-# line directives. gosec is also told to ignore its own comments (below).
+# (#nosec, //gosec:, //exhaustive:, //lint:, //revive:, @contextcheck,
+# //nozero, //bodyclose:), "Code generated"/"DO NOT EDIT" in hand-written
+# files (unparam skips those) and line directives. gosec is also told to ignore its own comments (below).
 #
 # `just lint` passes --config .golangci.yml, so another .golangci.* file
 # cannot shadow this one.

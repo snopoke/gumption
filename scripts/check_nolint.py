@@ -28,10 +28,15 @@ so //nolint stays the only way to silence a finding:
                           though golangci-lint does not apply them today)
     //revive:             revive (disable, enable)
     @contextcheck(        contextcheck (req_has_ctx)
+    //nozero              makezero (any comment that starts with "nozero")
+    //bodyclose:          bodyclose (handled, on a function's doc comment)
 
 contextcheck also skips a whole function whose doc comment starts with
 "//nolint:" and contains the word "contextcheck" anywhere, the reason
 included. So a //nolint whose reason mentions contextcheck must also list it.
+And unparam skips a whole file whose first comment contains "Code generated"
+or "DO NOT EDIT" anywhere, so a hand-written file may not contain either
+phrase at all.
 
 They are matched as loosely as nolint (any letter case, extra slashes and
 spaces, block comments). `//line` and `/*line` directives are rejected too:
@@ -61,8 +66,15 @@ CANONICAL = re.compile(r"//nolint:([a-z0-9]+(?:,[a-z0-9]+)*) // \S")
 # A linter's own directive, written as loosely as golangci-lint reads nolint.
 OWN_DIRECTIVES = [(re.compile(r"#\s*nosec", re.IGNORECASE), "#nosec comments are not allowed")] + [
     (re.compile(rf"(?://|/\*)[/\s]*{tool}\s*:", re.IGNORECASE), f"//{tool}: directives are not allowed")
-    for tool in ("gosec", "exhaustive", "lint", "revive")
-] + [(re.compile(r"@\s*contextcheck", re.IGNORECASE), "@contextcheck annotations are not allowed")]
+    for tool in ("gosec", "exhaustive", "lint", "revive", "bodyclose")
+] + [
+    (re.compile(r"@\s*contextcheck", re.IGNORECASE), "@contextcheck annotations are not allowed"),
+    (re.compile(r"(?://|/\*)[/\s]*nozero\b", re.IGNORECASE), "nozero comments are not allowed"),
+    (
+        re.compile(r"Code generated|DO NOT EDIT"),
+        "hand-written files must not say 'Code generated' or 'DO NOT EDIT' (unparam skips them)",
+    ),
+]
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
 GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")

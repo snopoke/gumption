@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: on `sk/youthful-gates-hqotha` (PR #21), `just check` rejects every linter-specific suppression comment, gosec ignores its own comments, and lint always reads `.golangci.yml` (`--config`). `./init.sh` and `just check` are green.
+- What is currently working: on `sk/youthful-gates-hqotha` (PR #21), `just check` rejects the linter-specific suppression comments found so far (gosec, exhaustive, nilerr/staticcheck, revive, contextcheck, makezero, bodyclose, unparam's generated-file check), gosec ignores its own comments, and lint always reads `.golangci.yml` (`--config`). `./init.sh` and `just check` are green.
 - What verification actually ran: the six m0-013 verification steps, mutations of the config, rules and script to prove each new canary and test fails, and a contextcheck canary. Pointers are in the m0-013 `evidence`.
 
 ## Changed This Session

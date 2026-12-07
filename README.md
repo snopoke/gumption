@@ -40,9 +40,11 @@ A `//nolint` has one accepted spelling, `//nolint:name[,name] // reason`
 `scripts/check_nolint.py` rejects every other comment that looks like a nolint
 directive, and the comments some linters honour on their own, which name no
 linter and give no reason: `#nosec` and `//gosec:` (gosec is also configured to
-ignore them), `//exhaustive:`, `//lint:` (nilerr), `//revive:` and
-`@contextcheck(`. A `//nolint` whose reason mentions contextcheck must list
-contextcheck, because contextcheck reads that as its own suppression. The
+ignore them), `//exhaustive:`, `//lint:` (nilerr), `//revive:`,
+`@contextcheck(`, `//nozero` (makezero) and `//bodyclose:`. A `//nolint` whose
+reason mentions contextcheck must list contextcheck, because contextcheck
+reads that as its own suppression, and a hand-written file may not contain
+"Code generated" or "DO NOT EDIT", because unparam then skips it. The
 script also rejects `//nolint` for `funlen`, `revive`, `gocritic`,
 `nolintlint` and `all`, and line directives, so the size and goroutine rules
 are not suppressed in place. It errs towards rejecting: the same text inside
