@@ -159,8 +159,14 @@
         "Canary: a `_windows.go` file with an unchecked error makes `just check` fail; record output; remove.",
         "tools/ruleguard/rules.go keeps its own build tag and is still linted only as rules, not as code; `just check` exits 0."
       ],
-      "evidence": [],
-      "notes": "From the m0-013 review: `./...` only lints files that build for the current platform and tags."
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/24. No CODEOWNERS path touched; human_gate asks the owner to approve, so the owner merges.",
+        "Step 1, 2026-12-07: temp cmd/gumption/canary_prod.go (`//go:build prod`, 81-line func): `mise exec -- just check` exit 1, `lint constraints: GOOS=linux GOARCH=amd64 CGO_ENABLED=1 tags=prod` -> `Function 'Long' is too long (81 > 80) (funlen)`. Removed.",
+        "Step 2, 2026-12-07: temp cmd/gumption/canary_windows.go with `os.Remove(\"x\")`: `just check` exit 1, `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 tags=none` -> errcheck and gosec G104. Removed.",
+        "Step 3: tools/ruleguard/rules.go keeps `//go:build ruleguard` (test_rules_file_keeps_its_build_tag), exempt via .golangci.yml ruleguard.rules (test_reads_the_rules_setting_of_the_real_config); as code it would be `unused` x2. `just check` exit 0: 83 unit tests, `lint constraints: ok (... 1 ruleguard rules file(s) exempt)`, `lint canaries: ok (35 cases)`.",
+        "Extra: temp `//go:build linux && windows` file -> `just lint` exit 1, `cannot lint cmd/gumption/canary_never.go`. Mutations of lint_constraints.py (no constrained runs; --build-tags dropped; GOOS env dropped) each fail lint_canaries.py. Tests: scripts/test_lint_constraints.py (18)."
+      ],
+      "notes": "From the m0-013 review. scripts/lint_constraints.py, run by `just lint`. Tagged/other-GOOS tests are linted, not run."
     },
     {
       "id": "m0-004",

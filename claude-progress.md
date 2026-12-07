@@ -10,24 +10,13 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Repository root: repository checkout root (contains `AGENTS.md`)
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
-- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint, lint-canaries, arch, arch-canaries, test)
-- Features passing: 4 / 57 (m0-001, m0-002, m0-013 merged in PRs #13, #20, #21; m0-003 on PR #23).
-- m0-003: `passing` on PR #23 (`sk/optimistic-babbage-w3x8lx`), reviewer Accept: 11 module skeletons, `.go-arch-lint.yml`, ADR 0002 (proposed). It touches human-owned paths, so it is ready and waits for the owner to merge.
+- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
+- Features passing: 4 / 57 (m0-001, m0-002, m0-013, m0-003 merged in PRs #13, #20, #21, #23).
+- m0-014: `in_progress` on PR #24 (`sk/youthful-rubin-okwnps`): `just lint` also lints Go files behind build tags or another GOOS/GOARCH (`scripts/lint_constraints.py`), or fails naming the file it cannot load.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
-- Current blocker: none. After m0-003: m0-014 (priority 4, ready now) or m0-004.
+- Current blocker: none. After m0-014: m0-004 (priority 4, ready now).
 
 ## Session Log
-
-### Session 004
-
-- Date: 2026-11-26
-- Goal: Owner asked why they were merging every PR. Make the harness say who merges.
-- Completed: `AGENTS.md` → Pull requests now says the builder merges PRs that touch only agent-owned paths (green CI + reviewer Accept recorded in the PR), the human merges PRs that touch CODEOWNERS paths, and bookkeeping travels in the feature PR instead of a PR of its own. Same rule mirrored in `docs/harness/README.md` (roles, loop), `docs/harness/ownership.md` (Who merges), `docs/harness/clean-state-checklist.md`, and the PR template.
-- Why: PRs #11 to #14 touched human-owned paths, so the owner's merge was by design. PRs #15 and #16 touched only bookkeeping files and still waited for the owner, because no rule told the builder to merge and bookkeeping had its own PRs.
-- Verification run: `./init.sh` (`harness: ok`, 15 harness tests, go build/vet/test).
-- Commits: `docs(harness): say who merges each PR` on `sk/elegant-cori-xxavz8`.
-- Known risk or unresolved issue: agents act through the owner's GitHub account, so they cannot approve a PR. If branch protection on `main` requires an approving review on every PR, the builder's merge of an agent-owned PR will be refused; the rule then says to leave the PR ready and note it in the handoff. Only the owner can check or change that setting. This PR itself touches human-owned paths, so the owner merges it.
-- Next best step: m0-002.
 
 ### Session 005 (harness)
 
@@ -117,3 +106,21 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review: round 1 **Block** (Handoff 0: progress, handoff and evidence not updated). It also found two canary holes: `excludeFiles` for tests and `exclude` for a directory both passed. Fixed by adding external test files and nested subpackages to the matrix and rejecting both keys. While fixing, the builder found that a port could not be imported by its own external test package once the module had a subpackage; ports now list themselves. Round 2 **Revise**: a quoted `"exclude":` key passed the regex; `config_problems` now allow-lists the six top-level keys. Round 3: **Accept** (all 2s); the reviewer's extra mutations (YAML alias key, an extra `anyProjectDeps` component) also failed the canary. A later `/code-review` found that `cmd/**` mapped any new command to the all-access component (now `cmd/gumption/**`) and that the canary did not cover `tools/`; both fixed and covered.
 - Known risk or unresolved issue: D-011. Until the owner answers, no module but `domain` may import `platform`, so nothing else can log or start goroutines through it.
 - Next best step: the owner reviews and merges PR #23 and answers D-011. Then m0-014 or m0-004.
+
+### Session 009
+
+- Date: 2026-12-07
+- Goal: m0-014 "Lint files behind build constraints".
+- Completed (PR #24, branch `sk/youthful-rubin-okwnps`):
+  - `scripts/lint_constraints.py`, run by `just lint` after the default golangci-lint run. Files `go list ./...` does not load get a configuration (GOOS/GOARCH from `go tool dist list`, CGO_ENABLED, fewest custom tags) that satisfies their `//go:build` line and file-name suffix; `go list` must confirm it loads them; then golangci-lint runs on their packages under it. Files nothing loads fail by name.
+  - `scripts/lint_canaries.py`: 8 new cases (35 total) through the same code path. `scripts/test_lint_constraints.py`: 18 tests.
+- Agent decisions:
+  - The script only proposes a configuration; `go list` is the judge. A wrong reading of a constraint can only make the run fail, never skip a file.
+  - Preference order: host pair, then other GOOS on the host GOARCH, then `go tool dist list` order; CGO_ENABLED as host default on the host, off elsewhere.
+  - The ruleguard rules exemption is read from `.golangci.yml` (`ruleguard.rules`), so adding an exemption needs a human-owned change. As code, each rule is reported `unused`.
+  - `testdata/` and `_dir/` files are linted (naming the directory loads them). A future intentionally broken fixture there will fail `just lint`; generate such fixtures in a temp dir, as the canaries do.
+  - Every touched path is agent-owned, but the feature's `human_gate` asks the owner to approve the PR, so it is left for the owner to merge.
+- Findings: `go-arch-lint` already parses files behind tags and other GOOS (a `_windows.go` and a `//go:build prod` file with a forbidden import were both reported), and `gofmt`/`check_nolint.py` get every file from `_go-files`, so only golangci-lint (with govet and type-checking) needed the extra runs.
+- Verification run: see m0-014 `evidence`.
+- Known risk or unresolved issue: tagged and other-platform tests are linted and type-checked but not run (`go test ./...` is host-only). A file needing cgo under another GOOS needs a C cross-compiler and will fail by name.
+- Next best step: owner merges PR #24; then m0-004.
