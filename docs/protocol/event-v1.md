@@ -50,11 +50,14 @@ General rules:
 
 - Lengths count Unicode code points, not bytes.
 - An integer may be written in any JSON form without a fraction: `2`, `2.0`
-  and `2e0` are the same. An exponent outside the 64-bit integer range
-  (`0e99999999999999999999`) is rejected even when the value is zero; the
-  Go JSON Schema validator the server tests against cannot read it, and
-  some other validators accept it. SDKs never need one. `null` is never a valid value of a named field,
-  except `error.fingerprint`.
+  and `2e0` are the same. A number is rejected, even when its value is an
+  integer, if its exponent is outside the 64-bit range
+  (`0e99999999999999999999`) or, for a non-zero number, its exponent less
+  its fraction digits is beyond ±1,000,000. The Go JSON Schema validator the
+  server is tested against cannot read such numbers; other validators may
+  accept them. SDKs never need one.
+- `null` is never a valid value of a named field, except
+  `error.fingerprint`.
 - Fields the schema does not name are ignored, so a newer SDK can add an
   optional field without being rejected by an older server.
 - Tag limits apply per event; the per-run limit across a run's events is

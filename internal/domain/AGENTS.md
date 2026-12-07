@@ -44,5 +44,5 @@ human-owned: propose an ADR, never work around the rule.
 - A change to an event rule is a contract change: edit `schema/event.v1.json` (human-owned) first, add fixtures under `schema/fixtures/`, then change `validate.go` or `decode.go`. The limits in `event.go` and the schema must name the same numbers.
 - The JSON Schema test cannot live here: it needs a third-party validator and domain may import none, tests included. It lives in `internal/ingest`.
 - `Frame.Lineno` 0 and `Frame.InApp` false also mean absent. The fingerprint feature (top in-app frame) may need to tell them apart; make them pointers then.
-- `parseInteger` rejects exponents outside int64 (as the Go schema validator does) and clamps the rest to ±2^40 so its arithmetic cannot overflow; `TestParseEventIntegerSpellings` holds the edge cases.
+- `parseInteger` rejects exactly the numbers `math/big.Rat.SetString` (used by the Go schema validator) cannot read: an exponent outside int64, or, for a non-zero number, an exponent less fraction digits beyond ±1,000,000. `TestParseEventIntegerSpellings` and `TestSchemaAndDomainAgreeOnHugeExponents` hold the edge cases.
 - An optional string field's zero value means absent, so `ParseEvent` rejects `""` for `queue`, `env`, `worker_id` and `error.fingerprint` before `Validate` sees it.

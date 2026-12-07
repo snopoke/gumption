@@ -15,7 +15,7 @@ and `cmd/gumption` may import (ADR 0002).
 
 ## Invariants
 - One bad event never fails a whole batch (design → Wire protocol). No test yet: the intake feature adds it.
-- The wire contract and the validator ingest will call agree: `schema_agreement_test.go` checks `schema/event.v1.json` (via `github.com/santhosh-tekuri/jsonschema/v6`, date-time assertion on) and `domain.ParseEvent` on every fixture in `schema/fixtures/` and on about 19,000 single-field mutations of the small valid fixtures.
+- The wire contract and the validator ingest will call agree: `schema_agreement_test.go` checks `schema/event.v1.json` (via `github.com/santhosh-tekuri/jsonschema/v6`, date-time assertion on) and `domain.ParseEvent` on every fixture in `schema/fixtures/` and on about 24,000 single-field mutations of the small valid fixtures (`TestSchemaAndDomainAgreeOnHugeExponents` adds the ~1 MB numbers at the validator's exponent limit).
 
 ## Allowed imports
 Design cell: `domain`, `eventstore` port, `metastore` port.

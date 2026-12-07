@@ -119,9 +119,18 @@ func TestParseEventIntegerSpellings(t *testing.T) {
 		"12e9223372036854775806": "attempt", "10e9223372036854775807": "attempt",
 		"0e99999999999999999999": "attempt", "0e9223372036854775807": "attempt",
 		"10e-9223372036854775808": "attempt", "1e1099511627776": "attempt",
+		"1e-1000000": "attempt", "1e-1000001": "attempt", "1e1000001": "attempt",
+		"1" + strings.Repeat("0", 1000001) + "e-1000001": "attempt",
+		"1." + strings.Repeat("0", 1000001):              "attempt",
+		"1" + strings.Repeat("0", 1000000) + "e-1000000": "",
+		"1." + strings.Repeat("0", 1000000):              "",
 	}
 	for num, field := range cases {
-		t.Run(num, func(t *testing.T) {
+		name := num
+		if len(name) > 40 {
+			name = name[:20] + "..." + name[len(name)-20:]
+		}
+		t.Run(name, func(t *testing.T) {
 			line := `{"v":1,"event_id":"0193f0c2-6b1e-7a3c-9f00-5d2b8c4e1a77","type":"enqueued",` +
 				`"ts":"2026-11-25T18:04:11Z","task_id":"t","task_name":"n","attempt":` + num + `}`
 			_, err := domain.ParseEvent([]byte(line))

@@ -212,7 +212,7 @@
       "evidence": [
         "PR https://github.com/snopoke/gumption/pull/25",
         "Step 1: schema/event.v1.json names every design-example field, the 8 types (enum), tags (maxProperties 32, propertyNames 1-64, values <=200), stack (maxItems 50, per-frame limits = 64,000 chars).",
-        "Step 2: go test ./internal/ingest -run TestSchemaAndDomainAgree: schema (jsonschema/v6) and domain.ParseEvent agree on 25 valid + 91 invalid fixtures and 24,021 mutations. Three deliberate drifts each failed it.",
+        "Step 2: go test ./internal/ingest -run TestSchemaAndDomainAgree: schema (jsonschema/v6) and domain.ParseEvent agree on 25 valid + 91 invalid fixtures, 24,021 mutations, and big.Rat exponent-limit lines (HugeExponents). Deliberate drifts each failed it.",
         "internal/domain tests: TestParseEventAcceptsValidFixtures, TestParseEventRejectsInvalidFixtures (blamed field), TestValidate, TestParseEventIntegerSpellings; coverage 97%+.",
         "Step 3: mise exec -- just check exit 0 (local); CI verify green on PR #25."
       ],

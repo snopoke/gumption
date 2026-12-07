@@ -91,6 +91,29 @@ func TestSchemaAndDomainAgreeOnFixtures(t *testing.T) {
 	}
 }
 
+// TestSchemaAndDomainAgreeOnHugeExponents covers the limit of big.Rat, which
+// the schema validator reads numbers with: a non-zero number whose decimal
+// exponent, less its fraction digits, is beyond ±1,000,000. Each line is
+// about 1 MB and takes the validator about a second, so they are not in the
+// mutation set.
+func TestSchemaAndDomainAgreeOnHugeExponents(t *testing.T) {
+	s := compileSchema(t)
+	base := readFixtures(t, "valid")["type-succeeded"]
+	zeros := func(n int) string { return strings.Repeat("0", n) }
+	for _, num := range []string{
+		"1" + zeros(1_000_000) + "e-1000000", "1." + zeros(1_000_000), // limit: integral, accepted
+		"1" + zeros(1_000_001) + "e-1000001", "1." + zeros(1_000_001), // past it: rejected
+	} {
+		line, ok := mutate(t, base, "duration_ms", json.Number(num))
+		if !ok {
+			t.Fatal("type-succeeded fixture has no top-level object")
+		}
+		if sa, da := schemaAccepts(s, line), domainAccepts(line); sa != da {
+			t.Errorf("duration_ms = %.12s... (%d bytes): schema accepts %v, domain accepts %v", num, len(num), sa, da)
+		}
+	}
+}
+
 // mutationPaths are the fields the mutation test rewrites; a path may reach
 // into the error object, its first stack frame and the tags.
 var mutationPaths = []string{

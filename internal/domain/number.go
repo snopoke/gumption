@@ -9,13 +9,22 @@ import (
 var (
 	errNotInteger = errors.New("must be an integer")
 	errOutOfRange = errors.New("out of range")
+	errExponent   = errors.New("decimal exponent beyond ±1000000 (less fraction digits)")
 )
+
+// maxDecimalExponent is the largest decimal exponent, less the number of
+// fraction digits, that the JSON Schema validator's number reader
+// (math/big.Rat.SetString) accepts for a non-zero number. Beyond it the
+// validator fails to read the number and rejects it, so ParseEvent does too.
+const maxDecimalExponent = 1_000_000
 
 // parseInteger reads a JSON number that JSON Schema counts as an integer:
 // any number with no fractional part, so 2, 2.0 and 2e0 are all 2. It works
 // on the decimal digits rather than with floating point or big.Rat, so a
-// number such as 1e-999999999 costs no more than its text. Integers outside
-// int64 return errOutOfRange; every caller's range is narrower.
+// number such as 1e-999999 costs no more than its text. It rejects what
+// big.Rat.SetString cannot read: an exponent outside int64, or for a
+// non-zero number one beyond maxDecimalExponent. Integers outside int64
+// return errOutOfRange; every caller's range is narrower.
 func parseInteger(s string) (int64, error) {
 	if i, err := strconv.ParseInt(s, 10, 64); err == nil {
 		return i, nil
@@ -32,8 +41,13 @@ func parseInteger(s string) (int64, error) {
 	if trimmed == "" {
 		return 0, nil // every digit is zero
 	}
+	// value = digits × 10^exp5, as big.Rat computes it.
+	exp5 := exp - int64(len(frac))
+	if exp5 > exp || exp5 < -maxDecimalExponent || exp5 > maxDecimalExponent {
+		return 0, errExponent // exp5 > exp: the subtraction overflowed
+	}
 	// value = trimmed × 10^shift, and trimmed ends in a non-zero digit.
-	shift := exp - int64(len(frac)) + int64(len(digits)-len(trimmed))
+	shift := exp5 + int64(len(digits)-len(trimmed))
 	if shift < 0 {
 		return 0, errNotInteger
 	}
@@ -51,16 +65,9 @@ func parseInteger(s string) (int64, error) {
 	return i, nil
 }
 
-// maxExponent bounds the exponents parseInteger works with. Larger ones are
-// clamped to it: a mantissa has at most a few million digits, so a non-zero
-// value is still out of range (positive exponent) or not an integer
-// (negative), and the arithmetic in parseInteger cannot overflow.
-const maxExponent = 1 << 40
-
 // splitExponent splits a JSON number without its sign into mantissa and
-// exponent. An exponent outside int64 is not an integer, whatever the
-// mantissa: the JSON Schema validator (big.Rat) cannot read it either, and
-// the two must agree.
+// exponent. An exponent outside int64 is rejected whatever the mantissa, as
+// big.Rat.SetString rejects it.
 func splitExponent(s string) (string, int64, error) {
 	i := strings.IndexAny(s, "eE")
 	if i < 0 {
@@ -68,7 +75,7 @@ func splitExponent(s string) (string, int64, error) {
 	}
 	exp, err := strconv.ParseInt(s[i+1:], 10, 64)
 	if err != nil {
-		return "", 0, errNotInteger
+		return "", 0, errExponent
 	}
-	return s[:i], min(max(exp, -maxExponent), maxExponent), nil
+	return s[:i], exp, nil
 }
