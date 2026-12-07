@@ -52,8 +52,8 @@
       "area": "guardrails",
       "title": "Strict Go lint with size limits",
       "user_visible_behavior": "`just check` fails on lint violations, files over 500 lines, and functions over 80 lines.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "feat/m0-002-strict-lint",
       "depends_on": [
         "m0-001"
       ],
