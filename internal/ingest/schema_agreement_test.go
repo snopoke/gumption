@@ -94,8 +94,8 @@ func TestSchemaAndDomainAgreeOnFixtures(t *testing.T) {
 // TestSchemaAndDomainAgreeOnHugeExponents covers the limit of big.Rat, which
 // the schema validator reads numbers with: a non-zero number whose decimal
 // exponent, less its fraction digits, is beyond ±1,000,000. Each line is
-// about 1 MB and takes the validator about a second, so they are not in the
-// mutation set.
+// about 1 MB and takes the validator about 2 s (this test adds ~9 s to
+// just check), so they are not in the mutation set.
 func TestSchemaAndDomainAgreeOnHugeExponents(t *testing.T) {
 	s := compileSchema(t)
 	base := readFixtures(t, "valid")["type-succeeded"]

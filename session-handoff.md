@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: m0-004 on `sk/eloquent-goodall-hu586n` (PR #25). `schema/event.v1.json` is the wire contract; `domain.ParseEvent`/`domain.Validate` apply the same rules; `internal/ingest/schema_agreement_test.go` checks both on every fixture in `schema/fixtures/` and on 24,021 mutations. `just check` is green.
+- What is currently working: m0-004 is `passing` on `sk/eloquent-goodall-hu586n` (PR #25, reviewer Accept in round 3, ready; the owner merges because it touches `/schema/`). `schema/event.v1.json` is the wire contract; `domain.ParseEvent`/`domain.Validate` apply the same rules; `internal/ingest/schema_agreement_test.go` checks both on every fixture in `schema/fixtures/` and on 24,021 mutations. `just check` is green.
 - What verification actually ran: the three m0-004 verification steps, three deliberate drifts that each failed the agreement test, a Python `jsonschema` cross-check of the fixtures (not in CI). Pointers in the m0-004 `evidence`.
 
 ## Changed This Session
@@ -19,6 +19,7 @@
   - PR #25 touches `/schema/`: the owner merges it. If it is still open, check it for review comments first; any change the owner asks for in a rule goes into the schema, a fixture and the domain code together.
   - A change to an event rule must change `schema/event.v1.json`, `schema/fixtures/` and `internal/domain` together; the agreement test fails otherwise.
   - The ingest intake feature must keep `schema_agreement_test.go` in `internal/ingest`.
+  - `TestSchemaAndDomainAgreeOnHugeExponents` adds ~9 s to `just check`. Moving it to a slower target changes what `just check` runs, so it needs the owner.
   - The go-arch-lint deep-scan risk from m0-014 still holds until m0-015: keep one untagged file in each package.
 
 ## Next Best Step

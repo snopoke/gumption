@@ -11,8 +11,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 5 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014 merged in PRs #13, #20, #21, #23, #24).
-- m0-004: `in_progress` on PR #25 (`sk/eloquent-goodall-hu586n`): `schema/event.v1.json`, fixtures in `schema/fixtures/`, `domain.ParseEvent`/`domain.Validate`, and an agreement test in `internal/ingest`. Touches `/schema/` (human-owned): the owner merges.
+- Features passing: 6 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014 merged in PRs #13, #20, #21, #23, #24; m0-004 on PR #25).
+- m0-004: `passing` on PR #25, reviewer Accept, ready for the owner to merge (`sk/eloquent-goodall-hu586n`): `schema/event.v1.json`, fixtures in `schema/fixtures/`, `domain.ParseEvent`/`domain.Validate`, and an agreement test in `internal/ingest`. Touches `/schema/` (human-owned): the owner merges.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
 - Current blocker: none. After m0-004: m0-015 (priority 5, ready).
 
@@ -140,6 +140,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Verification run: see m0-004 `evidence`. A cross-check with Python `jsonschema` 4.26 (not in CI) agreed on every fixture except Feb 29/30 dates, which it accepts without its optional date-time package, as the schema's description says.
 - Review: round 1 **Revise**: `ParseEvent` panicked on `1e9223372036854775807` (int64 overflow in `parseInteger`); zero with an exponent beyond int64 disagreed with the schema; Python-style `$` lets a trailing newline through `event_id`/`ts`; contract choices unrecorded; random order of tag decode errors; two doc nits. All fixed (exponent rejected; `maxLength` 36 and `not: {pattern: "\\n"}`; sorted tags; extreme exponents and trailing newlines added to the mutation set and fixtures).
 - Review round 2 **Revise**: `big.Rat` also fails on a non-zero number whose exponent less fraction digits is beyond ±10^6 (~1 MB lines); `parseInteger` now mirrors `ratconv.go` exactly, with `TestSchemaAndDomainAgreeOnHugeExponents`. Stale mutation count in `internal/ingest/AGENTS.md` fixed.
+- Review round 3: **Accept** (all 2s; 2.8M fuzz executions and 200,000 random numbers found no disagreement). Its notes: the huge-exponent test adds ~9 s to `just check`; `decodeStack` decodes every frame before the 50-frame check (linear, bounded by the 1 MB body; the intake feature may check the count first).
 - Lessons for agents: when one side of an agreement test is a library, read the library's parser for its limits (here `math/big/ratconv.go`) instead of probing; two rounds went to number edge cases. The mutation test found a real drift during development (the schema's `ts` pattern allowed years before 1970). Its value list must include extreme inputs (huge exponents); round 1 found what it lacked.
 - Known risk or unresolved issue: `Frame.Lineno` 0 and `InApp` false also mean absent (noted in `internal/domain/AGENTS.md` for the fingerprint feature).
 - Next best step: the owner reviews and merges PR #25; then m0-015.
