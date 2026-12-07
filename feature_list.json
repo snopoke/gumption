@@ -148,8 +148,8 @@
       "area": "guardrails",
       "title": "Lint files behind build constraints",
       "user_visible_behavior": "`just check` lints and checks every hand-written Go file, including files that only build under a build tag or another GOOS/GOARCH, or fails naming the file it cannot lint.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/youthful-rubin-okwnps",
       "depends_on": [
         "m0-013"
       ],
