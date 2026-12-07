@@ -35,11 +35,14 @@ contextcheck also skips a whole function whose doc comment starts with
 "//nolint:" and contains the word "contextcheck" anywhere, the reason
 included. So a //nolint whose reason mentions contextcheck must also list it.
 And unparam skips a whole file whose first comment contains "Code generated"
-or "DO NOT EDIT" anywhere, so a hand-written file may not contain either
-phrase at all.
+or "DO NOT EDIT" anywhere, and revive skips a file with a line of the form
+"// Code generated ... DO NOT EDIT." anywhere, so a hand-written file may not
+contain either phrase at all.
 
 They are matched as loosely as nolint (any letter case, extra slashes and
-spaces, block comments). `//line` and `/*line` directives are rejected too:
+spaces, block comments). makezero reads a block comment's text with the `/*`
+and leading blank lines removed, so `nozero` is also rejected when it opens a
+block comment on a later line than the `/*`. `//line` and `/*line` directives are rejected too:
 they move reported positions and make funlen miscount.
 
 Generated files are skipped, because golangci-lint does not lint them either
@@ -72,9 +75,12 @@ OWN_DIRECTIVES = [(re.compile(r"#\s*nosec", re.IGNORECASE), "#nosec comments are
     (re.compile(r"(?://|/\*)[/\s]*nozero\b", re.IGNORECASE), "nozero comments are not allowed"),
     (
         re.compile(r"Code generated|DO NOT EDIT"),
-        "hand-written files must not say 'Code generated' or 'DO NOT EDIT' (unparam skips them)",
+        "hand-written files must not say 'Code generated' or 'DO NOT EDIT' (unparam and revive skip them)",
     ),
 ]
+# makezero matches `^\s*nozero\b` against a block comment's text, which can
+# start on a later line than its `/*`.
+BLOCK_NOZERO = re.compile(r"/\*\s*nozero\b", re.IGNORECASE)
 # The compiler honours //line only at the start of a line and /*line anywhere.
 LINE = re.compile(r"^//line |/\*line ")
 GENERATED = re.compile(r"^// Code generated .* DO NOT EDIT\.$")
@@ -122,6 +128,10 @@ def violations(text: str) -> list[tuple[int, str]]:
                 found.append((number, reason))
         if LINE.search(line):
             found.append((number, "line directives are not allowed in hand-written code"))
+    for match in BLOCK_NOZERO.finditer(text):
+        number = text.count("\n", 0, match.start()) + 1
+        if (number, "nozero comments are not allowed") not in found:
+            found.append((number, "nozero comments are not allowed"))
     return found
 
 

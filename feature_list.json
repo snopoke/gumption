@@ -106,7 +106,8 @@
         "Step 4: open(..., newline=\"\"); CheckNolintMainTest (lone CR does not hide //no\\rlint, does not fake a generated header) fails with newline=None and passes with newline=\"\".",
         "Step 5: lint_canaries.py 27 cases: `go work(1)`, gosec #nosec, //gosec:disable, loose generated header (generated: strict), standard-header control. Mutations each fail the canaries: generated lax, disable, nosec removed, --config removed, ruleguard `go $f()`.",
         "2026-12-07, temp files in cmd/gumption, golangci-lint finding gone with the comment, back without it: `//nolint:unparam // contextcheck noise` (contextcheck), `// nozero` (makezero), `// Helpers. DO NOT EDIT lightly.` as first comment (unparam), `//bodyclose:handled` (bodyclose, by reviewer). check_nolint.py rejects each; 8 new test cases fail if the patterns are removed.",
-        "Step 6: README.md, .golangci.yml and justfile comments updated; `mise exec -- just check` exit 0 (40 unit tests, 0 issues, `lint canaries: ok (27 cases)`). CI verify green on 6a0a017: https://github.com/snopoke/gumption/actions/runs/47838945750"
+        "Step 6: README.md, .golangci.yml and justfile comments updated; `mise exec -- just check` exit 0 (40 unit tests, 0 issues, `lint canaries: ok (27 cases)`). CI verify green on 6a0a017: https://github.com/snopoke/gumption/actions/runs/47838945750",
+        "Round 3: `s = append(s, 1) /*\\n\\t\\tnozero */` in cmd/gumption -> golangci-lint `0 issues`, `just check` exit 1 with `nozero comments are not allowed`; removed. Test test_nozero_on_a_later_line_of_a_block_comment fails without the fix."
       ],
       "notes": "From the round-6 review of PR 20 (m0-002). Review round 1 found contextcheck's annotation, round 2 makezero's and bodyclose's; the builder found contextcheck's reason match and unparam's generated check. All rejected. Follow-up: m0-014 (files behind build tags are not linted)."
     },

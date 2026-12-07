@@ -44,7 +44,7 @@ ignore them), `//exhaustive:`, `//lint:` (nilerr), `//revive:`,
 `@contextcheck(`, `//nozero` (makezero) and `//bodyclose:`. A `//nolint` whose
 reason mentions contextcheck must list contextcheck, because contextcheck
 reads that as its own suppression, and a hand-written file may not contain
-"Code generated" or "DO NOT EDIT", because unparam then skips it. The
+"Code generated" or "DO NOT EDIT", because unparam and revive then skip it. The
 script also rejects `//nolint` for `funlen`, `revive`, `gocritic`,
 `nolintlint` and `all`, and line directives, so the size and goroutine rules
 are not suppressed in place. It errs towards rejecting: the same text inside
