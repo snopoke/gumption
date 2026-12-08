@@ -63,8 +63,8 @@ that this loads the file, and lints its package that way. A file nothing can
 load (`//go:build linux && windows`, a GOOS the toolchain cannot target, a
 nested module, or `//go:build ignore`, which cannot be set as a tag because the
 standard library has ignored files of its own; give generators their own tag)
-fails the run by name. `just arch` still aborts on a package whose files are
-all behind constraints (go-arch-lint's deep scan; m0-014 follow-up m0-015). The ruleguard rules that `.golangci.yml`
+fails the run by name. `just arch` does the same for go-arch-lint's deep scan
+(`scripts/arch.py`, below). The ruleguard rules that `.golangci.yml`
 loads are the one exception: they are linted as rules, not as code (as code,
 every rule would be `unused`).
 
@@ -81,8 +81,14 @@ module's `AGENTS.md` before changing it. `just arch` runs go-arch-lint with
 [`.go-arch-lint.yml`](.go-arch-lint.yml), which encodes the "May import" column
 of `docs/design.md` → Modules and boundaries: a module may import only the
 ports its row names, never another module's implementation, and a Go file that
-belongs to no component fails. `just arch-canaries` checks that the config
-allows exactly what the design table allows, by running it on a generated
-module where every package imports every other one.
+belongs to no component fails. go-arch-lint's deep scan type-checks each
+package for the host with no build tags, so `scripts/arch.py` runs it on a
+copy where a package with no file for that configuration gets an empty stub,
+then once more under each configuration (tags, GOOS/GOARCH, picked as `just
+lint` picks them) that the files behind build constraints need. `just
+arch-canaries` checks that the config allows exactly what the design table
+allows, by running it on a generated module where every package imports every
+other one, and that `just arch` catches a forbidden import or injection in a
+package whose files are all behind constraints.
 
 If mise is not activated in your shell, prefix commands with `mise exec --`.
