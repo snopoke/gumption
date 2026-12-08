@@ -11,8 +11,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 6 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014 merged in PRs #13, #20, #21, #23, #24; m0-004 merged in PR #25).
-- m0-015: in review on PR #26 (`sk/funny-bohr-pzype5`). `just arch` runs `scripts/arch.py`, so deep scan checks packages whose files are all behind build constraints. `.go-arch-lint.yml` is unchanged. The feature's `human_gate` leaves the merge to the owner.
+- Features passing: 7 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004 merged in PRs #13, #20, #21, #23, #24, #25; m0-015 on PR #26).
+- m0-015: `passing` on PR #26 (`sk/funny-bohr-pzype5`), reviewer Accept, ready for the owner to merge. `just arch` runs `scripts/arch.py`, so deep scan checks packages whose files are all behind build constraints. `.go-arch-lint.yml` is unchanged. The feature's `human_gate` leaves the merge to the owner.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
 - Current blocker: none. Next ready after m0-015: see `feature_list.json` (lowest priority `not_started` with deps passing).
 
@@ -131,7 +131,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Directories that hold only the ruleguard rules files (`tools/ruleguard`, deep scan off) are not stubbed. This keeps the in-place run for today's tree.
   - The `human_gate` says the owner approves, so the PR is left for the owner even though it touches only agent-owned paths (same as m0-014).
 - Verification run: see m0-015 `evidence`. Mutation check: dropping the extra runs, the stubs, stubbing under extra configurations, GOOS, the unloadable failure, or the path rewrite each fails `just arch-canaries`.
-- Review: round 1 **Block**. The handoff was not updated, and stubbing under an extra configuration had no canary (the prod plus !prod case now covers it). Optional findings taken: a path-rewrite assertion, a stricter GOOS canary, and the nested-module and node_modules limits documented. Round 2 **Revise**: the stricter GOOS canary rejected trees with other stubbed packages, so step 1 failed (`just check` exit 1). Fixed: the regex now only excludes the canary package from the windows stub list, and every case runs with an unrelated tag-only package present.
+- Review: round 1 **Block**. The handoff was not updated, and stubbing under an extra configuration had no canary (the prod plus !prod case now covers it). Optional findings taken: a path-rewrite assertion, a stricter GOOS canary, and the nested-module and node_modules limits documented. Round 2 **Revise**: the stricter GOOS canary rejected trees with other stubbed packages, so step 1 failed (`just check` exit 1). Fixed: the regex now only excludes the canary package from the windows stub list, and every case runs with an unrelated tag-only package present. Round 3: **Accept** (all 2s).
 - Known risk or unresolved issue:
   - An extra-configuration run deep-scans every package that loads in that configuration. A package that does not type-check there (other than one with no file, which is stubbed) fails the run.
   - A nested module that holds only tagged files fails with go-arch-lint's raw error, not a named line.

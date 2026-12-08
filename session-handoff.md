@@ -2,8 +2,8 @@
 
 ## Verified Now
 
-- What is currently working: m0-015 is in review on `sk/funny-bohr-pzype5` (PR #26). `just arch` runs `scripts/arch.py`, so go-arch-lint's deep scan checks a package whose files are all behind build tags or another GOOS instead of aborting. It also deep-scans every non-test file behind constraints under a configuration that loads it. `just check` is green, and CI `verify` is green on a0d486a.
-- What verification actually ran: the three m0-015 verification steps and five mutations of `scripts/arch.py`, each caught by `just arch-canaries`. Pointers are in the m0-015 `evidence`.
+- What is currently working: m0-015 is `passing` on `sk/funny-bohr-pzype5` (PR #26, reviewer Accept in round 3, ready; the owner merges per its `human_gate`). `just arch` runs `scripts/arch.py`, so go-arch-lint's deep scan checks a package whose files are all behind build tags or another GOOS instead of aborting. It also deep-scans every non-test file behind constraints under a configuration that loads it. `just check` is green, and CI `verify` is green on 578ac33.
+- What verification actually ran: the three m0-015 verification steps and six mutations of `scripts/arch.py`, each caught by `just arch-canaries`. Pointers are in the m0-015 `evidence`.
 
 ## Changed This Session
 
