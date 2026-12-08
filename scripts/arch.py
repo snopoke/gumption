@@ -37,7 +37,9 @@ loads there, so a package that does not type-check under that configuration
 (other than one that loads no file, which is stubbed) fails it, naming the
 package. A nested module (a directory with its own go.mod) is not planned or
 stubbed; if deep scan cannot load it, go-arch-lint's own error fails the run.
-The stubbed copy leaves out `node_modules` directories, which the in-place
+A package whose only Go files are ignored by name (`_x.go`, `.x.go`) is
+not a build-constraint case: go-arch-lint's own "no Go files" error fails the
+run. The stubbed copy leaves out `node_modules` directories, which the in-place
 run would walk.
 
 Usage: arch.py [--project-path DIR]   (run by `just arch`; DIR defaults to
