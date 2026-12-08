@@ -2,7 +2,10 @@ package domain_test
 
 import (
 	"errors"
+	"maps"
+	"math/rand"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -200,5 +203,68 @@ func TestRunFromEventCopies(t *testing.T) {
 	if r.Tags["tenant"] != "acme" || *r.DurationMS != 5 || r.Error.Type != "ValueError" ||
 		r.Error.Stack[0].Filename != "a.py" {
 		t.Errorf("run changed with its event: %+v %+v", r, r.Error)
+	}
+}
+
+// reusedIDPair is two failed events that share event ID and timestamp and
+// differ in exactly one other field, the case where Merge must order by
+// value.
+type reusedIDPair [2]domain.Event
+
+// fieldFlips each change one field of an event built by Generate.
+var fieldFlips = []func(*domain.Event){
+	func(e *domain.Event) { e.TaskName += "x" },
+	func(e *domain.Event) { e.Queue += "x" },
+	func(e *domain.Event) { e.Env += "x" },
+	func(e *domain.Event) { e.WorkerID += "x" },
+	func(e *domain.Event) { e.Tags["tenant"] += "x" },
+	func(e *domain.Event) { e.Tags["team"] = "1" },
+	func(e *domain.Event) { delete(e.Tags, "tenant"); e.Tags["zone"] = "a" },
+	func(e *domain.Event) { *e.DurationMS++ },
+	func(e *domain.Event) { e.DurationMS = nil },
+	func(e *domain.Event) { e.Error.Type += "x" },
+	func(e *domain.Event) { e.Error.Message += "x" },
+	func(e *domain.Event) { e.Error.Fingerprint += "x" },
+	func(e *domain.Event) { e.Error.Stack = append(e.Error.Stack, domain.Frame{}) },
+	func(e *domain.Event) { e.Error.Stack[0].Filename += "x" },
+	func(e *domain.Event) { e.Error.Stack[0].Function += "x" },
+	func(e *domain.Event) { e.Error.Stack[0].Module += "x" },
+	func(e *domain.Event) { e.Error.Stack[0].Lineno++ },
+	func(e *domain.Event) { e.Error.Stack[0].ContextLine += "x" },
+	func(e *domain.Event) { e.Error.Stack[0].InApp = !e.Error.Stack[0].InApp },
+}
+
+// Generate implements quick.Generator.
+func (reusedIDPair) Generate(r *rand.Rand, _ int) reflect.Value {
+	a := ev("01", domain.EventFailed, 0)
+	a.Queue, a.Env, a.WorkerID = pick(r, "q", "r"), pick(r, "prod", "dev"), pick(r, "w1", "w2")
+	a.Tags = map[string]string{"tenant": pick(r, "acme", "globex")}
+	a.DurationMS = ptr(int64(r.Intn(2)))
+	a.Error = &domain.ErrorInfo{
+		Type: pick(r, "E", "F"), Message: pick(r, "", "a"), Fingerprint: pick(r, "", "fp"),
+		Stack: []domain.Frame{{
+			Filename: pick(r, "", "a.py"), Function: pick(r, "", "f"), Module: pick(r, "", "m"),
+			Lineno: int64(r.Intn(2)), ContextLine: pick(r, "", "x = 1"), InApp: r.Intn(2) == 0,
+		}},
+	}
+	b := a
+	b.Tags = maps.Clone(a.Tags)
+	b.DurationMS = ptr(*a.DurationMS)
+	info := *a.Error
+	info.Stack = slices.Clone(a.Error.Stack)
+	b.Error = &info
+	pick(r, fieldFlips...)(&b)
+	return reflect.ValueOf(reusedIDPair{a, b})
+}
+
+// A reused event ID with different content still merges the same way in
+// either order, whichever field differs.
+func TestMergeOrdersReusedIDsByContent(t *testing.T) {
+	prop := func(p reusedIDPair) bool {
+		a, b := domain.RunFromEvent(p[0]), domain.RunFromEvent(p[1])
+		return reflect.DeepEqual(mustMerge(t, a, b), mustMerge(t, b, a))
+	}
+	if err := quickCheck(prop); err != nil {
+		t.Error(err)
 	}
 }

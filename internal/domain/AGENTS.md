@@ -21,7 +21,7 @@ and `cmd/gumption` may import (ADR 0002).
 
 ## Invariants
 - Pure code: no I/O, no third-party modules. Enforced by `.go-arch-lint.yml` (no vendor imports).
-- Merge rules stay commutative, associative and idempotent, with the zero `Run` as identity: `run_property_test.go` (`TestMergeIs*`, `TestMergeEventsIgnoresOrderAndDuplicates`, `TestMergeOfPartsEqualsMergeOfWhole`, `TestMergeEventsFollowsTheRules`). Every `Run` field must be a min or max over a total order; a counter or a union would break idempotence.
+- Merge rules stay commutative, associative and idempotent, with the zero `Run` as identity: `run_property_test.go` (`TestMergeIs*`, `TestMergeEventsIgnoresOrderAndDuplicates`, `TestMergeOfPartsEqualsMergeOfWhole`, `TestMergeEventsFollowsTheRules`). Every `Run` field must be a min or max over a total order. A counter would break idempotence; a tag union would need a deterministic winner per key and a 32-key cap.
 - No event sets `stale` or `lost` (`TestDerivedStatesAreNotSettableByEvents`).
 - `ParseEvent` accepts exactly the lines `schema/event.v1.json` accepts: `internal/ingest/schema_agreement_test.go` (`TestSchemaAndDomainAgreeOnFixtures`, `TestSchemaAndDomainAgreeOnMutations`), and `fixtures_test.go` checks which field each invalid fixture blames.
 
@@ -47,6 +47,6 @@ human-owned: propose an ADR, never work around the rule.
 - The JSON Schema test cannot live here: it needs a third-party validator and domain may import none, tests included. It lives in `internal/ingest`.
 - `Frame.Lineno` 0 and `Frame.InApp` false also mean absent. The fingerprint feature (top in-app frame) may need to tell them apart; make them pointers then.
 - `parseInteger` rejects exactly the numbers `math/big.Rat.SetString` (used by the Go schema validator) cannot read: an exponent outside int64, or, for a non-zero number, an exponent less fraction digits beyond ±1,000,000. `TestParseEventIntegerSpellings` and `TestSchemaAndDomainAgreeOnHugeExponents` hold the edge cases.
-- A new `Run` field needs a rule in `Merge`, a check in `checkRules`/`checkDescriptors` (the oracle in `run_property_test.go`), and a row in `docs/concepts/runs-and-merge-rules.md`. Values that tie on timestamp and event ID must be ordered by value (`run_compare.go`), or commutativity breaks for a reused event ID.
+- A new `Run` field needs a rule in `Merge`, a check in `checkRules`/`checkDescriptors` (the oracle in `run_property_test.go`), and a row in `docs/concepts/runs-and-merge-rules.md`. Values that tie on timestamp and event ID must be ordered by value (`run_compare.go`), or commutativity breaks for a reused event ID; add the field to `fieldFlips` in `run_test.go` (`TestMergeOrdersReusedIDsByContent`).
 - `RunFromEvent` converts times to UTC and lower-cases event IDs; without that, the same instant in two offsets breaks commutativity (a mutation test showed it).
 - An optional string field's zero value means absent, so `ParseEvent` rejects `""` for `queue`, `env`, `worker_id` and `error.fingerprint` before `Validate` sees it.

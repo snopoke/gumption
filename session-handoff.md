@@ -2,33 +2,33 @@
 
 ## Verified Now
 
-- What is currently working: m0-015 is `passing` on `sk/funny-bohr-pzype5` (PR #26, reviewer Accept in round 3, ready; the owner merges per its `human_gate`). `just arch` runs `scripts/arch.py`, so go-arch-lint's deep scan checks a package whose files are all behind build tags or another GOOS instead of aborting. It also deep-scans every non-test file behind constraints under a configuration that loads it. `just check` is green, and CI `verify` is green on 578ac33.
-- What verification actually ran: the three m0-015 verification steps and six mutations of `scripts/arch.py`, each caught by `just arch-canaries`. Pointers are in the m0-015 `evidence`.
+- What is currently working: m0-005 merge rules on `sk/dreamy-knuth-w9f6m8` (PR #27). `domain.Merge` is commutative, associative and idempotent with the zero `Run` as identity; `domain.MergeEvents` folds events into one run per (task_id, attempt). `just check` is green; `internal/domain` coverage 98.0%.
+- What verification actually ran: the five m0-005 verification steps (pointers in its `evidence`) and about 30 mutations of `run.go`/`run_compare.go`, each caught.
 
 ## Changed This Session
 
-- Code or behavior added: `scripts/arch.py`, `scripts/test_arch.py`, and `CONSTRAINT_CASES` in `scripts/arch_canaries.py`. The `just arch` recipe now runs the script. README updated.
-- Infrastructure or harness changes: none in human-owned paths; `.go-arch-lint.yml` is unchanged. Session 006 moved to `docs/progress/2026-12.md`.
-- Decisions: listed in the Session 011 entry of `claude-progress.md`. No new human question. D-011 (#22) still has no answer.
+- Code or behavior added: `internal/domain/run.go`, `run_compare.go`, `run_test.go`, `run_property_test.go`; `docs/concepts/runs-and-merge-rules.md`.
+- Infrastructure or harness changes: none. Session 007 moved to `docs/progress/2026-12.md`.
+- Decisions: in the Session 012 entry of `claude-progress.md` and the concept page. Notably, a run's tags come from one event (the earliest with tags), not a union. No new human question. D-011 (#22) still has no answer.
 
 ## Broken Or Unverified
 
 - Known defect: none.
-- Unverified path: nothing in the repo is behind build constraints yet, so on `main` the extra runs only happen in the canaries.
+- Unverified path: nothing consumes `Run` yet; the ClickHouse `task_runs` view does not exist.
 - Risk for the next session:
-  - PR #26: the feature's `human_gate` leaves the merge to the owner. If the PR is still open, check it for review comments first.
-  - An extra-configuration run deep-scans every package that loads there. A package that does not type-check under, say, GOOS=windows fails `just arch` once any `_windows.go` file exists. A nested module that holds only tagged files fails with go-arch-lint's raw error.
+  - The eventstore feature must reproduce the same rules in ClickHouse, including the value tie-breaks for a reused event ID; test it against `domain.MergeEvents`.
+  - Tags added by the worker after enqueue are dropped when the enqueue event had tags. Revisit with pilot data.
   - The `ts` year range (1970–9999) applies to the written year, not to UTC. m1-003 (intake) must reject or clamp out-of-range UTC years; see its `notes`.
-  - Any change to an event rule must change `schema/event.v1.json`, `schema/fixtures/` and `internal/domain` together.
   - `TestSchemaAndDomainAgreeOnHugeExponents` adds about 9 s to `just check`. Moving it out needs the owner.
 
 ## Next Best Step
 
-- Highest-priority unfinished feature: the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing`, once PR #26 merges.
+- If PR #27 is still open: check for the reviewer's verdict and CI; merge it when Accept is recorded (agent-owned, no `human_gate`).
+- Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing`.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands
 
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
-- Focused debug command: `mise exec -- python3 scripts/arch.py` and `mise exec -- python3 scripts/arch_canaries.py`
+- Focused debug command: `go test -count=1 -cover -run 'Merge|Derived|RunState|RunFrom' ./internal/domain/`

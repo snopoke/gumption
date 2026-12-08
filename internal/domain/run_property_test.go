@@ -1,7 +1,9 @@
 package domain_test
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
 	"math/rand"
 	"reflect"
 	"slices"
@@ -115,34 +117,38 @@ func mustMerge(t *testing.T, a, b domain.Run) domain.Run {
 	return r
 }
 
-// sameKeyRuns merges each set to one run per key and returns the runs of the
-// first key that all sets share, or ok=false.
-func sameKeyRuns(sets ...eventSet) (runs []domain.Run, ok bool) {
+// sameKeyRuns merges each set to one run per key and returns, in key order,
+// the runs of every key that all sets share: runs[i][j] is set j's run.
+func sameKeyRuns(sets ...eventSet) (runs [][]domain.Run) {
 	merged := make([]map[domain.RunKey]domain.Run, len(sets))
 	for i, s := range sets {
 		merged[i] = runsOf(s)
 	}
-	for key := range merged[0] {
-		runs = runs[:0]
+	keys := slices.SortedFunc(maps.Keys(merged[0]), func(a, b domain.RunKey) int {
+		return cmp.Or(strings.Compare(a.TaskID, b.TaskID), cmp.Compare(a.Attempt, b.Attempt))
+	})
+	for _, key := range keys {
+		var shared []domain.Run
 		for _, m := range merged {
 			if r, found := m[key]; found {
-				runs = append(runs, r)
+				shared = append(shared, r)
 			}
 		}
-		if len(runs) == len(sets) {
-			return runs, true
+		if len(shared) == len(sets) {
+			runs = append(runs, shared)
 		}
 	}
-	return nil, false
+	return runs
 }
 
 func TestMergeIsCommutative(t *testing.T) {
 	prop := func(x, y eventSet) bool {
-		runs, ok := sameKeyRuns(x, y)
-		if !ok {
-			return true
+		for _, runs := range sameKeyRuns(x, y) {
+			if !reflect.DeepEqual(mustMerge(t, runs[0], runs[1]), mustMerge(t, runs[1], runs[0])) {
+				return false
+			}
 		}
-		return reflect.DeepEqual(mustMerge(t, runs[0], runs[1]), mustMerge(t, runs[1], runs[0]))
+		return true
 	}
 	if err := quick.Check(prop, quickConfig()); err != nil {
 		t.Error(err)
@@ -151,14 +157,15 @@ func TestMergeIsCommutative(t *testing.T) {
 
 func TestMergeIsAssociative(t *testing.T) {
 	prop := func(x, y, z eventSet) bool {
-		runs, ok := sameKeyRuns(x, y, z)
-		if !ok {
-			return true
+		for _, runs := range sameKeyRuns(x, y, z) {
+			a, b, c := runs[0], runs[1], runs[2]
+			left := mustMerge(t, mustMerge(t, a, b), c)
+			right := mustMerge(t, a, mustMerge(t, b, c))
+			if !reflect.DeepEqual(left, right) {
+				return false
+			}
 		}
-		a, b, c := runs[0], runs[1], runs[2]
-		left := mustMerge(t, mustMerge(t, a, b), c)
-		right := mustMerge(t, a, mustMerge(t, b, c))
-		return reflect.DeepEqual(left, right)
+		return true
 	}
 	if err := quick.Check(prop, quickConfig()); err != nil {
 		t.Error(err)

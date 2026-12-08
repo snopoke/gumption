@@ -46,14 +46,17 @@ Every rule is a minimum or maximum over a total order, so merging an event a
 second time changes nothing: duplicates collapse on `event_id`. If a buggy
 sender reuses an `event_id` for an event with different content, the merge
 still gives one deterministic answer: when two values tie on `ts` and
-`event_id`, the greater value wins.
+`event_id`, the greater value wins. An `event_id` reused with a different
+`ts` counts as two events: an `enqueued` event sent at 10:00:05 and again,
+with the same ID, at 10:00:01 gives `enqueued_at` 10:00:01.
 
 ## How it is tested
 
 `internal/domain/run_property_test.go` generates random event sets from
 small pools of runs, timestamps and event IDs, so ties, repeated IDs and
 out-of-order arrival are common, and checks with `testing/quick` (fixed seed)
-that `Merge` is commutative, associative and idempotent, that the zero run is
+that `Merge` is commutative, associative and idempotent (also for a reused
+`event_id` whose events differ in any one field), that the zero run is
 its identity, that shuffling and duplicating events changes nothing, that
 merging partial runs equals merging all events, and that each field follows
 the table above.
