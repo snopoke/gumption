@@ -14,10 +14,8 @@ generated code) go in subpackages of `internal/ingest/`, which only this module
 and `cmd/gumption` may import (ADR 0002).
 
 ## Invariants
-- One bad event never fails a whole batch (design → Wire protocol).
-
-No implementation exists yet, so no test proves these yet: the feature that
-implements one adds its test and names it here.
+- One bad event never fails a whole batch (design → Wire protocol). No test yet: the intake feature adds it.
+- The wire contract and the validator ingest will call agree: `schema_agreement_test.go` checks `schema/event.v1.json` (via `github.com/santhosh-tekuri/jsonschema/v6`, date-time assertion on) and `domain.ParseEvent` on every fixture in `schema/fixtures/` and on about 24,000 single-field mutations of the small valid fixtures (`TestSchemaAndDomainAgreeOnHugeExponents` adds the ~1 MB numbers at the validator's exponent limit).
 
 ## Allowed imports
 Design cell: `domain`, `eventstore` port, `metastore` port.
@@ -36,4 +34,4 @@ human-owned: propose an ADR, never work around the rule.
 - Coverage floor: 70%
 
 ## Gotchas
-- None yet. Add to this list when something surprises you.
+- `schema_agreement_test.go` tests a domain rule from here because domain may not import third-party modules (m0-004). Keep it here when the intake code arrives.

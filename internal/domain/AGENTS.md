@@ -3,11 +3,16 @@
 ## Purpose
 Owns: Event, run, and query types; merge rules; validation. Pure code, no I/O (docs/design.md → Modules and boundaries).
 
-Status: skeleton (m0-003). Only `port.go` exists; the feature that first needs
-this module adds its types and implementation.
+Status: event types and validation (m0-004). Run types, merge rules and query
+types arrive with later features.
 
 ## Public interface
 `port.go`, package `github.com/snopoke/gumption/internal/domain`: the event, run and query types shared by every module, the merge rules that fold events into runs, and validation.
+
+- `event.go`: `Event`, `EventType` (the eight types), `ErrorInfo`, `Frame`, `ValidationError`, and the protocol v1 limits as constants.
+- `decode.go`: `ParseEvent(line)` decodes one NDJSON line strictly (JSON types, required fields, null) and then calls `Validate`.
+- `validate.go`: `Validate(Event)` applies the value rules (lengths, ranges, event ID format, per-type required and forbidden fields).
+- `number.go`: integers in any JSON spelling (`2.0`, `2e0`), without big-number arithmetic.
 
 The root package is the port. Implementations (adapters, built-in plugins,
 generated code) go in subpackages of `internal/domain/`, which only this module
@@ -16,9 +21,7 @@ and `cmd/gumption` may import (ADR 0002).
 ## Invariants
 - Pure code: no I/O, no third-party modules. Enforced by `.go-arch-lint.yml` (no vendor imports).
 - Merge rules stay commutative and idempotent (property tests arrive with the merge rules).
-
-No implementation exists yet, so no test proves these yet: the feature that
-implements one adds its test and names it here.
+- `ParseEvent` accepts exactly the lines `schema/event.v1.json` accepts: `internal/ingest/schema_agreement_test.go` (`TestSchemaAndDomainAgreeOnFixtures`, `TestSchemaAndDomainAgreeOnMutations`), and `fixtures_test.go` checks which field each invalid fixture blames.
 
 ## Allowed imports
 Design cell: `platform`.
@@ -38,3 +41,8 @@ human-owned: propose an ADR, never work around the rule.
 
 ## Gotchas
 - `internal/domain/query*.go` (MetricQuery definitions) is a human-owned contract (`.github/CODEOWNERS`).
+- A change to an event rule is a contract change: edit `schema/event.v1.json` (human-owned) first, add fixtures under `schema/fixtures/`, then change `validate.go` or `decode.go`. The limits in `event.go` and the schema must name the same numbers.
+- The JSON Schema test cannot live here: it needs a third-party validator and domain may import none, tests included. It lives in `internal/ingest`.
+- `Frame.Lineno` 0 and `Frame.InApp` false also mean absent. The fingerprint feature (top in-app frame) may need to tell them apart; make them pointers then.
+- `parseInteger` rejects exactly the numbers `math/big.Rat.SetString` (used by the Go schema validator) cannot read: an exponent outside int64, or, for a non-zero number, an exponent less fraction digits beyond ±1,000,000. `TestParseEventIntegerSpellings` and `TestSchemaAndDomainAgreeOnHugeExponents` hold the edge cases.
+- An optional string field's zero value means absent, so `ParseEvent` rejects `""` for `queue`, `env`, `worker_id` and `error.fingerprint` before `Validate` sees it.

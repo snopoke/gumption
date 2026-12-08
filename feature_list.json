@@ -198,8 +198,8 @@
       "area": "domain",
       "title": "Event protocol v1 schema and domain event types",
       "user_visible_behavior": "schema/event.v1.json describes the wire event from docs/design.md, and Go domain types validate events against the same rules.",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "sk/eloquent-goodall-hu586n",
       "depends_on": [
         "m0-003"
       ],
@@ -209,8 +209,15 @@
         "Fixture events under schema/fixtures/ (valid and invalid) are validated by both the JSON Schema and domain.Validate in a Go test; results agree on every fixture.",
         "`just check` exits 0."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/25",
+        "Step 1: schema/event.v1.json names every design-example field, the 8 types (enum), tags (maxProperties 32, propertyNames 1-64, values <=200), stack (maxItems 50, per-frame limits = 64,000 chars).",
+        "Step 2: go test ./internal/ingest -run TestSchemaAndDomainAgree: schema (jsonschema/v6) and domain.ParseEvent agree on 25 valid + 91 invalid fixtures, 24,021 mutations, and big.Rat exponent-limit lines (HugeExponents). Deliberate drifts each failed it.",
+        "internal/domain tests: TestParseEventAcceptsValidFixtures, TestParseEventRejectsInvalidFixtures (blamed field), TestValidate, TestParseEventIntegerSpellings; coverage 97%+.",
+        "Step 3: mise exec -- just check exit 0 (local); CI verify green on PR #25.",
+        "Reviewer agent: round 1 Revise, round 2 Revise, round 3 Accept (all 2s) on ab2bfc1; recorded in PR #25 description."
+      ],
+      "notes": "Contract choices recorded in claude-progress.md Session 010. Human gate: /schema/ is CODEOWNERS; the owner merges PR #25."
     },
     {
       "id": "m0-005",
@@ -454,7 +461,7 @@
         "Integration test posts `gumption sim` output and asserts counts."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "From m0-004 (owner, 2026-12-08): the v1 schema checks the ts year (1970-9999) as written, not in UTC; e.g. 9999-12-31T23:59:59-01:00 is year 10000 in UTC and fails Go JSON marshalling. Intake or storage must reject or clamp such ts in UTC."
     },
     {
       "id": "m1-004",
