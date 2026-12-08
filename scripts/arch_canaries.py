@@ -278,7 +278,13 @@ CONSTRAINT_CASES: tuple[tuple[str, dict[str, str], int, tuple[str, ...]], ...] =
      0, ("tags=prod", r"stubbed \(no file loads\): (\S+, )*" + re.escape(CANARY_PKG) + r"\b")),
     ("GOOS only, allowed imports",
      {f"{CANARY_PKG}/c_windows.go": 'package zzcanary\n\nimport "strings"\n\nvar _ = strings.ToUpper\n'},
-     0, ("GOOS=windows",)),
+     # The windows run loads the package itself: no stub in its label.
+     0, (r"run under GOOS=windows GOARCH=\S+ CGO_ENABLED=\d tags=none\n",)),
+    ("tag and negated tag, allowed imports",
+     {f"{CANARY_PKG}/c.go": '//go:build prod\n\npackage zzcanary\n',
+      f"{CANARY_PKG}b/c.go": '//go:build !prod\n\npackage zzcanaryb\n'},
+     # Under tags=prod the !prod package loads no file and needs its own stub.
+     0, (r"tags=prod; stubbed \(no file loads\): (\S+, )*" + re.escape(CANARY_PKG + "b") + r"\b",)),
     ("tag only, forbidden import",
      {f"{CANARY_PKG}/c.go": f'//go:build prod\n\npackage zzcanary\n\nimport "{MODULE_PATH}/internal/domain"\n\n'
                             'var _ = domain.Validate\n'},
@@ -333,6 +339,9 @@ def constraint_problems() -> list[str]:
                     problems.append("control: plain go-arch-lint no longer aborts on a tag-only "
                                     "package; recheck whether scripts/arch.py is still needed")
         out = proc.stdout + proc.stderr
+        if "gumption-arch-" in out:
+            problems.append(f"constraints canary {name!r}: output names the temporary copy, "
+                            f"not the project:\n{out}")
         if proc.returncode != want_status:
             problems.append(f"constraints canary {name!r}: exit {proc.returncode}, want {want_status}:\n{out}")
             continue

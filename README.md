@@ -64,7 +64,8 @@ load (`//go:build linux && windows`, a GOOS the toolchain cannot target, a
 nested module, or `//go:build ignore`, which cannot be set as a tag because the
 standard library has ignored files of its own; give generators their own tag)
 fails the run by name. `just arch` does the same for go-arch-lint's deep scan
-(`scripts/arch.py`, below). The ruleguard rules that `.golangci.yml`
+(`scripts/arch.py`, below), except that a nested module fails with
+go-arch-lint's own error. The ruleguard rules that `.golangci.yml`
 loads are the one exception: they are linted as rules, not as code (as code,
 every rule would be `unused`).
 

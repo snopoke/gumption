@@ -32,10 +32,13 @@ The check fails when any run fails, and when a non-test file loads under no
 configuration (it names the file and why). Each run's output names its
 configuration; paths in it are rewritten from the copy to the project.
 
-Limit: a run under an extra configuration deep-scans every package that
+Limits: a run under an extra configuration deep-scans every package that
 loads there, so a package that does not type-check under that configuration
 (other than one that loads no file, which is stubbed) fails it, naming the
-package.
+package. A nested module (a directory with its own go.mod) is not planned or
+stubbed; if deep scan cannot load it, go-arch-lint's own error fails the run.
+The stubbed copy leaves out `node_modules` directories, which the in-place
+run would walk.
 
 Usage: arch.py [--project-path DIR]   (run by `just arch`; DIR defaults to
 the current directory, which must be the module root)
