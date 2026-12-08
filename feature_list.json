@@ -177,8 +177,8 @@
       "area": "guardrails",
       "title": "Arch check for packages whose files are all behind build constraints",
       "user_visible_behavior": "`just arch` checks a package whose Go files all need a build tag or another GOOS/GOARCH (for example `internal/platform/winsvc/` with only `_windows.go` files), instead of aborting with \"deep scan requires fully type-checked code\".",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/funny-bohr-pzype5",
       "depends_on": [
         "m0-014"
       ],
