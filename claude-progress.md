@@ -11,36 +11,12 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 7 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004 merged in PRs #13, #20, #21, #23, #24, #25; m0-015 on PR #26).
-- m0-015: `passing` on PR #26 (`sk/funny-bohr-pzype5`), reviewer Accept, ready for the owner to merge. `just arch` runs `scripts/arch.py`, so deep scan checks packages whose files are all behind build constraints. `.go-arch-lint.yml` is unchanged. The feature's `human_gate` leaves the merge to the owner.
+- Features passing: 8 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015 merged in PRs #13, #20, #21, #23, #24, #25, #26; m0-005 on PR #27).
+- m0-005: `passing` on PR #27 (`sk/dreamy-knuth-w9f6m8`), reviewer Accept in round 2; agent-owned, so the builder merges. `internal/domain/run.go` holds `Run`, `Merge`, `MergeEvents`; property tests in `run_property_test.go`; rules in `docs/concepts/runs-and-merge-rules.md`.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
-- Current blocker: none. Next ready after m0-015: see `feature_list.json` (lowest priority `not_started` with deps passing).
+- Current blocker: none. Next ready after m0-005: see `feature_list.json` (lowest priority `not_started` with deps passing).
 
 ## Session Log
-
-### Session 007
-
-- Date: 2026-12-07
-- Goal: m0-013 "Close remaining lint suppression routes".
-- Completed (PR #21, branch `sk/youthful-gates-hqotha`):
-  - `scripts/check_nolint.py` rejects the linters' own suppression comments: `#nosec`, `//gosec:`, `//exhaustive:`, `//lint:`, `//revive:`, `@contextcheck(`, `//nozero` and `//bodyclose:`, matched loosely. It also rejects a `//nolint` whose text mentions contextcheck without listing it, and "Code generated"/"DO NOT EDIT" in hand-written files. It reads files with `newline=""`.
-  - `.golangci.yml`: gosec `nosec: true`. `just lint` and `scripts/lint_canaries.py` pass `--config .golangci.yml`; the canary module carries a decoy `.golangci.json`.
-  - Five new canaries (27 cases): `go work(1)`, gosec `#nosec` and `//gosec:disable`, a loose generated header (catches `lax`), and a standard-header control (catches `disable`).
-- Findings, verified against the linters' source and by running them:
-  - nilerr honours `//lint:ignore nilerr`; golangci-lint does not apply staticcheck's own `//lint:` directives.
-  - contextcheck skips a whole function whose doc comment starts `//nolint:` and contains "contextcheck" anywhere (`docFlag` in kkHAIKE/contextcheck v1.1.6), so `//nolint:unparam // contextcheck noise` silenced it. It also honours `// @contextcheck(req_has_ctx)`.
-  - makezero skips a line with a comment starting `nozero`; bodyclose exempts callers of a function whose doc comment is `//bodyclose:handled`; unparam (mvdan.cc/unparam `generatedDoc`) skips a file whose first comment contains "Code generated" or "DO NOT EDIT" anywhere. Each confirmed with a temporary file.
-  - exhaustive reads only exact `//exhaustive:` directives (`ast.ParseDirective`); gosec with `nosec: true` ignores both of its comment forms.
-  - Without `--config`, a version-only `.golangci.json` replaced `.golangci.yml` (0 issues on an 81-line function).
-- Agent decisions:
-  - Reject the linters' own comments in the script even where config also disables them (gosec), so one rule covers all of them.
-  - The script errs towards rejecting: the same text in a string literal or prose fails too (README says so).
-  - New backlog item m0-014: files behind build tags or other platforms are not linted by `./...`.
-- Verification run: all six m0-013 steps; see its `evidence`. `just check` exit 0. CI `verify` green on 6a0a017.
-- Review: round 1 Revise (the contextcheck annotation; docs said staticcheck honours `//lint:`; evidence and handoff missing). Round 2 Revise (makezero `nozero`, bodyclose `//bodyclose:handled`; the builder then found unparam's loose generated check). Round 3 Revise (`nozero` on a later line of a block comment; revive also skips files with a generated line anywhere). Round 4 Revise (`nozeroé`: Go's `\b` is ASCII-only). Round 5: **Accept** (all 2s); its optional nit (a carriage return inside a block-comment `nozero`) is fixed too.
-- Lesson for agents: when a Python check mirrors a Go parser, compare character classes (`\b`, `\s`, case) and line handling with the Go source; the gaps in rounds 3 and 4 were all of that kind.
-- Known risk or unresolved issue: other linters may gain directives of their own in a golangci-lint upgrade; the bump PR should grep the new versions for comment parsing (round 2 grepped every enabled linter in 2.15.0).
-- Next best step: the owner merges PR #21. Then m0-003.
 
 ### Session 008
 
@@ -136,3 +112,26 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - An extra-configuration run deep-scans every package that loads in that configuration. A package that does not type-check there (other than one with no file, which is stubbed) fails the run.
   - A nested module that holds only tagged files fails with go-arch-lint's raw error, not a named line.
 - Next best step: owner merges PR #26, then the next ready feature in `feature_list.json`.
+
+### Session 012
+
+- Date: 2026-12-08
+- Goal: m0-005 "Run merge rules with property-based tests".
+- Completed (PR #27, branch `sk/dreamy-knuth-w9f6m8`):
+  - `internal/domain/run.go`: `Run`, `RunKey`, `RunState` (`stale` and `lost` derived), `RunStateOf`, `RunFromEvent`, `Merge`, `MergeEvents`. `run_compare.go`: total orders used to break ties.
+  - `run_property_test.go` (testing/quick, seed 20261208, 2000 cases each): commutativity, associativity, idempotence, zero-run identity, order and duplicate independence, parts equal the whole, and an oracle for every field. `run_test.go`: scenarios, derived states, key mismatch, a reused event ID differing in any one field.
+  - `docs/concepts/runs-and-merge-rules.md` (new), `internal/domain/AGENTS.md`, `port.go`, `docs/protocol/event-v1.md`.
+- Agent decisions (all in the concept page):
+  - Lifecycle ranks: enqueued 1, started and heartbeat 2, the five terminal types 3. Terminal types share one rank, so the later terminal event wins (design: "ties broken by timestamp"); then the greater event ID.
+  - A heartbeat sets state `started` but not `started_at`; it sets `last_heartbeat_at` (needed for stale detection).
+  - `duration_ms` and `error` come from the event that set the state. `task_name`, `queue`, `env` and `tags` come from the earliest event that carries them, `worker_id` from the latest.
+  - Tags come from one event, not a union of all events' tags. This keeps the 32-key limit and a simple ClickHouse `argMin`. It replaces the earlier protocol-doc wording "the per-run limit across a run's events is applied when events merge". Consequence: tags a worker adds after enqueue are dropped if the enqueue event had tags. Revisit if the pilot needs worker-added tags (a per-key union with a cap is also a valid merge).
+  - Times are normalised to UTC and event IDs lower-cased, so the same instant or ID in another spelling merges as one.
+  - Every field is a min or max over a total order: values that tie on (ts, event_id) are ordered by value, so a reused event ID with different content is still deterministic. An event ID reused with a different ts counts as two events.
+  - Property tests use stdlib `testing/quick` with math/rand (domain may import no third-party module, tests included); two `//nolint:gosec` for G404 with reasons.
+- Verification run: see m0-005 `evidence`. Mutation check: about 30 mutations of `run.go`/`run_compare.go` (rules, directions, tie-breaks, UTC, case, normalisation), each caught by a failing test once round-1 fixes were in.
+- Review: round 1 **Revise**. Three error tie-breaks (Message, Lineno, InApp) survived mutation; `sameKeyRuns` picked a key in map order; AGENTS.md wrongly said a union breaks idempotence; the tag-rule change was not recorded. All fixed: `TestMergeOrdersReusedIDsByContent` flips one field at a time (also caught the tags tie-breaks), `sameKeyRuns` checks every shared key in sorted order.
+  Round 2: **Accept** (all 2s); 36 reviewer mutations, all caught except three that only reverse which value wins a tie. Its optional nit is fixed: `TestMergeTieGoesToGreaterValue` pins the direction (catches those three).
+- Lesson for agents: a mutation harness must report build failures; grepping only `--- FAIL` makes a non-compiling mutant look like a survivor.
+- Known risk or unresolved issue: the eventstore (ClickHouse `task_runs`) must implement the same tie-breaks; `argMax` by a tuple ending in event_id is not enough for a reused event ID with different content. Its feature should test agreement with `domain.MergeEvents`.
+- Next best step: PR #27 merged by the builder (if not, merge it: agent-owned, Accept recorded). Then the next ready feature in `feature_list.json`.

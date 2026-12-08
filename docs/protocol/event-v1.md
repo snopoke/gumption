@@ -60,8 +60,9 @@ General rules:
   `error.fingerprint`.
 - Fields the schema does not name are ignored, so a newer SDK can add an
   optional field without being rejected by an older server.
-- Tag limits apply per event; the per-run limit across a run's events is
-  applied when events merge into runs.
+- Tag limits apply per event. A run takes its tags from one event (the
+  earliest that has tags), so it keeps the same limits
+  (`docs/concepts/runs-and-merge-rules.md`).
 
 ## Writing an SDK
 
