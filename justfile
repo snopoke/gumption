@@ -89,11 +89,14 @@ lint-canaries:
 
 # Module import rules (docs/design.md -> Modules and boundaries, ADR 0002),
 # encoded in .go-arch-lint.yml. Fails on a forbidden import and on a Go file
-# that belongs to no component.
+# that belongs to no component. scripts/arch.py runs go-arch-lint once for the
+# host and once more per build configuration (tags, GOOS/GOARCH) that the
+# files behind build constraints need, so deep scan checks them too.
 arch:
-    go-arch-lint check --output-color=false
+    python3 scripts/arch.py
 
-# Prove .go-arch-lint.yml allows exactly what the design table allows.
+# Prove .go-arch-lint.yml allows exactly what the design table allows, and
+# that `just arch` checks packages whose files are all behind constraints.
 arch-canaries:
     python3 scripts/arch_canaries.py
 

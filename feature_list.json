@@ -177,8 +177,8 @@
       "area": "guardrails",
       "title": "Arch check for packages whose files are all behind build constraints",
       "user_visible_behavior": "`just arch` checks a package whose Go files all need a build tag or another GOOS/GOARCH (for example `internal/platform/winsvc/` with only `_windows.go` files), instead of aborting with \"deep scan requires fully type-checked code\".",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "sk/funny-bohr-pzype5",
       "depends_on": [
         "m0-014"
       ],
@@ -188,8 +188,13 @@
         "Canary: the same package importing a module its design row forbids: `just arch` fails naming the import; record output; remove.",
         "scripts/arch_canaries.py covers a package made only of tagged files, so the fix cannot silently regress."
       ],
-      "evidence": [],
-      "notes": "From the m0-014 review. go-arch-lint 1.19.3 deep scan loads packages for the host with no tags; `tools/ruleguard` already needs `deepScan: false`. Import checks already see tagged files; only deep scan aborts."
+      "evidence": [
+        "Step 1: internal/platform/winsvc/svc.go (//go:build prod, imports strings): `just check` exit 0 at 578ac33; arch runs: host (stubbed internal/platform/winsvc) + GOOS=linux GOARCH=amd64 CGO_ENABLED=1 tags=prod, `arch: ok (2 run(s); 1 non-test file(s) ...)`; removed.",
+        "Step 2: same file importing internal/domain: `just arch` exit 1, `Component platform-impl shouldn't depend on github.com/snopoke/gumption/internal/domain in .../internal/platform/winsvc/svc.go:6` in both runs; removed.",
+        "Step 3: scripts/arch_canaries.py CONSTRAINT_CASES (6 cases, each with an unrelated tag-only package, + plain go-arch-lint control) in `just check`; mutations of scripts/arch.py (no extra runs, no stubs, host-only stubs, GOOS dropped, unloadable ignored, no path rewrite) each fail it. Unit tests: scripts/test_arch.py.",
+        "PR https://github.com/snopoke/gumption/pull/26; CI verify green on 578ac33 (actions run 48020075581); reviewer Accept in round 3."
+      ],
+      "notes": "From the m0-014 review. go-arch-lint 1.19.3 deep scan loads packages for the host with no tags; `tools/ruleguard` already needs `deepScan: false`. Import checks already see tagged files; only deep scan aborts. Done without changing .go-arch-lint.yml: scripts/arch.py stubs packages that load no file and reruns go-arch-lint per build configuration (session 011)."
     },
     {
       "id": "m0-004",

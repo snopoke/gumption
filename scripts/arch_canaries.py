@@ -13,6 +13,11 @@ It also checks that a Go file outside every component (a new internal/
 module, a plugins/ directory) is reported, and that the directories under
 internal/ are exactly the modules of the table.
 
+Last, it runs `just arch`'s script (scripts/arch.py) on copies of the project
+with a package whose files are all behind build constraints added
+(CONSTRAINT_CASES): such a package must be checked, deep scan included, under
+a configuration that loads it, not abort the run or slip past it.
+
 The layout rules come from docs/adr/0002-module-ports-and-implementations.md:
 the root package internal/<m> is the port, subpackages are implementations,
 an implementation may import its own module, and only cmd/ wires
@@ -257,6 +262,102 @@ def compare(rules: Rules, payload: dict) -> list[str]:
     return problems
 
 
+# Packages whose files are all behind build constraints, added to a copy of
+# the project and checked with scripts/arch.py (`just arch`). Each case: a
+# name, {path: source}, the exit status wanted, and regexes its output must match.
+# `internal/platform` may import nothing but itself (stdlib only), so an
+# import of `internal/domain` there is forbidden. In the deep-scan case the
+# notify implementation (which may not depend on query) receives a query type
+# through an interface; only deep scan sees that, and only when it loads the
+# `prod` files.
+CANARY_PKG = "internal/platform/zzcanary"
+CONSTRAINT_CASES: tuple[tuple[str, dict[str, str], int, tuple[str, ...]], ...] = (
+    ("tag only, allowed imports",
+     {f"{CANARY_PKG}/c.go": '//go:build prod\n\npackage zzcanary\n\nimport "strings"\n\n'
+                            'var _ = strings.ToUpper\n'},
+     0, ("tags=prod", r"stubbed \(no file loads\): (\S+, )*" + re.escape(CANARY_PKG) + r"\b")),
+    ("GOOS only, allowed imports",
+     {f"{CANARY_PKG}/c_windows.go": 'package zzcanary\n\nimport "strings"\n\nvar _ = strings.ToUpper\n'},
+     # The windows run loads the canary package itself: it is not in that
+     # run's stub list (other packages may be).
+     0, (r"run under GOOS=windows GOARCH=\S+ CGO_ENABLED=\d tags=none"
+         r"(; stubbed \(no file loads\): (?![^\n]*\bzzcanary\b)[^\n]*)?\n",)),
+    ("tag and negated tag, allowed imports",
+     {f"{CANARY_PKG}/c.go": '//go:build prod\n\npackage zzcanary\n',
+      f"{CANARY_PKG}b/c.go": '//go:build !prod\n\npackage zzcanaryb\n'},
+     # Under tags=prod the !prod package loads no file and needs its own stub.
+     0, (r"tags=prod; stubbed \(no file loads\): (\S+, )*" + re.escape(CANARY_PKG + "b") + r"\b",)),
+    ("tag only, forbidden import",
+     {f"{CANARY_PKG}/c.go": f'//go:build prod\n\npackage zzcanary\n\nimport "{MODULE_PATH}/internal/domain"\n\n'
+                            'var _ = domain.Validate\n'},
+     1, (re.escape(f"shouldn't depend on {MODULE_PATH}/internal/domain in ") + r"\S*"
+         + re.escape(f"/{CANARY_PKG}/c.go:5"),)),
+    ("tag only, forbidden injection (deep scan)",
+     {"internal/notify/zzcanary/c.go": '//go:build prod\n\npackage zzcanary\n\nimport "fmt"\n\n'
+                                       '// Send is a deep-scan gate.\n'
+                                       'func Send(s fmt.Stringer) string { return s.String() }\n',
+      "internal/query/zzcanary/c.go": 'package zzcanary\n\n// Thing is injected.\ntype Thing struct{}\n\n'
+                                      'func (Thing) String() string { return "" }\n',
+      "cmd/gumption/zzcanary_prod.go": f'//go:build prod\n\npackage main\n\nimport (\n'
+                                       f'\tnotify "{MODULE_PATH}/internal/notify/zzcanary"\n'
+                                       f'\tquery "{MODULE_PATH}/internal/query/zzcanary"\n)\n\n'
+                                       'var _ = notify.Send(query.Thing{})\n'},
+     1, (re.escape("query-impl -\\-> notify-impl not allowed"),
+         re.escape("go-arch-lint failed (exit 1) under GOOS=") + r"\S+ GOARCH=\S+ CGO_ENABLED=\d tags=prod")),
+    ("no configuration loads it",
+     {f"{CANARY_PKG}/c.go": "//go:build linux && windows\n\npackage zzcanary\n"},
+     1, (re.escape(f"cannot deep-scan {CANARY_PKG}/c.go"),)),
+)
+
+
+# Added to every case: an unrelated tag-only package, so each case also runs
+# on a tree where other packages need stubs (as the project may hold).
+BYSTANDER = {"internal/platform/zzbystander/c.go": "//go:build prod\n\npackage zzbystander\n"}
+
+
+def copy_with(tmp: Path, files: dict[str, str]) -> None:
+    shutil.copytree(ROOT, tmp, symlinks=True, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(".git", "node_modules"))
+    for path, source in files.items():
+        target = tmp / path
+        if target.exists():
+            raise RuntimeError(f"{path}: exists in the project; rename the canary")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source)
+
+
+def constraint_problems() -> list[str]:
+    """Problems: scripts/arch.py mishandles a package behind build constraints."""
+    problems: list[str] = []
+    for name, files, want_status, want_text in CONSTRAINT_CASES:
+        with tempfile.TemporaryDirectory(prefix="arch-constraints-") as d:
+            tmp = Path(d)
+            copy_with(tmp, {**BYSTANDER, **files})
+            proc = subprocess.run(
+                [sys.executable, str(ROOT / "scripts" / "arch.py"), "--project-path", str(tmp)],
+                cwd=tmp, capture_output=True, text=True, check=False)
+            if name == CONSTRAINT_CASES[0][0]:
+                # Control: plain go-arch-lint still aborts on this tree, so the
+                # case tests what scripts/arch.py adds.
+                plain = subprocess.run(["go-arch-lint", "check", "--output-color=false",
+                                        "--project-path", str(tmp)],
+                                       cwd=tmp, capture_output=True, text=True, check=False)
+                if "deep scan requires fully type-checked code" not in plain.stdout + plain.stderr:
+                    problems.append("control: plain go-arch-lint no longer aborts on a tag-only "
+                                    "package; recheck whether scripts/arch.py is still needed")
+        out = proc.stdout + proc.stderr
+        if "gumption-arch-" in out:
+            problems.append(f"constraints canary {name!r}: output names the temporary copy, "
+                            f"not the project:\n{out}")
+        if proc.returncode != want_status:
+            problems.append(f"constraints canary {name!r}: exit {proc.returncode}, want {want_status}:\n{out}")
+            continue
+        for pattern in want_text:
+            if not re.search(pattern, out):
+                problems.append(f"constraints canary {name!r}: output does not match {pattern!r}:\n{out}")
+    return problems
+
+
 def module_dirs_match(rules: Rules, root: Path) -> list[str]:
     """Problems: internal/ directories that differ from the design table."""
     internal = root / "internal"
@@ -275,14 +376,17 @@ def main() -> int:
         tmp = Path(d)
         build_tree(tmp, rules)
         problems += compare(rules, run_arch_lint(tmp))
+    problems += constraint_problems()
     for p in problems:
         print(f"arch canaries: {p}", file=sys.stderr)
     if problems:
-        print(f"arch canaries: {len(problems)} problem(s); .go-arch-lint.yml does not match "
-              "docs/design.md -> Modules and boundaries", file=sys.stderr)
+        print(f"arch canaries: {len(problems)} problem(s): .go-arch-lint.yml does not match "
+              "docs/design.md -> Modules and boundaries, or scripts/arch.py mishandles a "
+              "package behind build constraints", file=sys.stderr)
         return 1
     n = len(expected_violations(rules))
-    print(f"arch canaries: ok ({len(rules.modules)} modules, {n} forbidden imports caught)")
+    print(f"arch canaries: ok ({len(rules.modules)} modules, {n} forbidden imports caught, "
+          f"{len(CONSTRAINT_CASES)} build-constraint cases)")
     return 0
 
 

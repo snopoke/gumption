@@ -11,40 +11,12 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 6 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014 merged in PRs #13, #20, #21, #23, #24; m0-004 on PR #25).
-- m0-004: `passing` on PR #25, reviewer Accept, ready for the owner to merge (`sk/eloquent-goodall-hu586n`): `schema/event.v1.json`, fixtures in `schema/fixtures/`, `domain.ParseEvent`/`domain.Validate`, and an agreement test in `internal/ingest`. Touches `/schema/` (human-owned): the owner merges.
+- Features passing: 7 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004 merged in PRs #13, #20, #21, #23, #24, #25; m0-015 on PR #26).
+- m0-015: `passing` on PR #26 (`sk/funny-bohr-pzype5`), reviewer Accept, ready for the owner to merge. `just arch` runs `scripts/arch.py`, so deep scan checks packages whose files are all behind build constraints. `.go-arch-lint.yml` is unchanged. The feature's `human_gate` leaves the merge to the owner.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
-- Current blocker: none. After m0-004: m0-015 (priority 5, ready).
+- Current blocker: none. Next ready after m0-015: see `feature_list.json` (lowest priority `not_started` with deps passing).
 
 ## Session Log
-
-### Session 006
-
-- Date: 2026-12-07
-- Goal: m0-002 "Strict Go lint with size limits".
-- Completed (PR #20, branch `feat/m0-002-strict-lint`):
-  - `.golangci.yml`: standard linters plus gosec, exhaustive, funlen 80, revive `file-length-limit` 500, gocritic with ruleguard, nolintlint and a set of bug-finders. No issue caps; `uniq-by-line: false`.
-  - `tools/ruleguard/rules.go`: two custom rules, no `go` statements outside `internal/platform`, and the 80-line limit for function literals (funlen only measures declarations).
-  - `just check` now runs `lint` and `lint-canaries`. `scripts/lint_canaries.py` runs the real config on a throwaway module (22 cases, with controls at each limit). `scripts/check_nolint.py` rejects suppression of the size and goroutine rules.
-- Supporting fix: `cmd/gumption/main.go` ignored write errors (errcheck). `run` now writes through `dispatch` and exits 1 when stdout or stderr fails; `TestRunReportsWriteFailure` covers it.
-- Agent decisions:
-  - funlen counts the lines after the `func` line up to the closing brace, so "80 lines" is the body. The feature says "funlen 80", so that is the setting.
-  - Tests may start goroutines (path exclusion for `_test.go`); everything else outside `internal/platform` may not.
-  - The goroutine rule needs `github.com/quasilyte/go-ruleguard/dsl` in `go.mod`. It is the module's first dependency, used by lint only and not linked into the binary (build tag `ruleguard`). It will appear in module lists (SBOM, govulncheck).
-  - `/tools/ruleguard/` was added to `.github/CODEOWNERS`, so the custom rules are owned like the lint config.
-  - `just lint` keys golangci-lint's cache on the config and rules, because that cache does not notice a change to the ruleguard file. It also fails on any golangci-lint warning.
-  - `check_nolint.py` accepts one spelling, `//nolint:name[,name] // reason`, and rejects every other nolint-like comment. Mirroring golangci-lint's loose parsing failed four reviews in a row.
-- Verification run: all three m0-002 steps; see its `evidence`. `./init.sh` exit 0. CI `verify` green on b5193ef.
-- Review: six rounds, each by a separate reviewer agent. Rounds 1 to 5 were Revise (function literals not covered; a false comment; evadable suppression check, four times; stale lint cache). Round 6: **Accept**, with a single 1 in Maintainability, followed up as m0-013.
-- Lessons for agents:
-  - golangci-lint shows one finding per line by default, which hid funlen behind `unused` in the first canary. The config turns that off.
-  - Do not use `git checkout <file>` to undo a temporary mutation of a file that has uncommitted edits; it reverted real edits once this session (caught and redone).
-  - A manual canary file in a new directory under `internal/` fails the harness step before lint runs. Put canaries in `cmd/gumption/`.
-- Known risk or unresolved issue:
-  - Linter-specific comments (`#nosec`, `//exhaustive:ignore`, `//lint:ignore`) still silence their findings, and a `.golangci.json` would shadow `.golangci.yml`. Both are m0-013.
-  - A file with a real `Code generated ... DO NOT EDIT.` header before `package` is not linted. The regenerate-and-diff feature (guardrail 3) must include a canary for a hand-written file that claims the header.
-  - Files excluded by build constraints on Linux are not linted by `./...`.
-- Next best step: the owner merges PR #20. Then m0-013, then m0-003.
 
 ### Session 007
 
@@ -145,3 +117,22 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Lessons for agents: when one side of an agreement test is a library, read the library's parser for its limits (here `math/big/ratconv.go`) instead of probing; two rounds went to number edge cases. The mutation test found a real drift during development (the schema's `ts` pattern allowed years before 1970). Its value list must include extreme inputs (huge exponents); round 1 found what it lacked.
 - Known risk or unresolved issue: `Frame.Lineno` 0 and `InApp` false also mean absent (noted in `internal/domain/AGENTS.md` for the fingerprint feature).
 - Next best step: the owner reviews and merges PR #25; then m0-015.
+
+### Session 011
+
+- Date: 2026-12-08
+- Goal: m0-015 "Arch check for packages whose files are all behind build constraints".
+- Completed (PR #26, branch `sk/funny-bohr-pzype5`):
+  - `scripts/arch.py`, run by `just arch`. The host run works on a temporary copy where each directory that loads no file for the host gets an empty stub (`zz_arch_deepscan_stub.go`). When no directory needs a stub, go-arch-lint runs on the project in place, so today's tree behaves as before. The script then runs go-arch-lint once more for each configuration that the non-test files behind constraints need. It picks configurations with `lint_constraints.build_plan`, and passes tags through `GOFLAGS`. Each extra run uses its own stubbed copy. A file that no configuration loads fails by name.
+  - `scripts/arch_canaries.py`: 6 build-constraint cases through `scripts/arch.py`, plus a control showing that plain go-arch-lint still aborts. The cases are: tag-only, GOOS-only, prod plus !prod, a forbidden import, a forbidden injection that only deep scan sees under `-tags prod`, and an unloadable file. Each case also checks that the output names project paths, not the temporary copy. `scripts/test_arch.py`: 6 unit tests.
+- Agent decisions:
+  - No `.go-arch-lint.yml` change. A per-component `deepScan: false` would need an entry for every such package and would weaken the check. A stub plus extra runs keeps deep scan on for every file.
+  - Test files are not planned: deep scan never loads tests (go/packages `Tests` is off). Their imports are checked by the host run.
+  - Directories that hold only the ruleguard rules files (`tools/ruleguard`, deep scan off) are not stubbed. This keeps the in-place run for today's tree.
+  - The `human_gate` says the owner approves, so the PR is left for the owner even though it touches only agent-owned paths (same as m0-014).
+- Verification run: see m0-015 `evidence`. Mutation check: dropping the extra runs, the stubs, stubbing under extra configurations, GOOS, the unloadable failure, or the path rewrite each fails `just arch-canaries`.
+- Review: round 1 **Block**. The handoff was not updated, and stubbing under an extra configuration had no canary (the prod plus !prod case now covers it). Optional findings taken: a path-rewrite assertion, a stricter GOOS canary, and the nested-module and node_modules limits documented. Round 2 **Revise**: the stricter GOOS canary rejected trees with other stubbed packages, so step 1 failed (`just check` exit 1). Fixed: the regex now only excludes the canary package from the windows stub list, and every case runs with an unrelated tag-only package present. Round 3: **Accept** (all 2s).
+- Known risk or unresolved issue:
+  - An extra-configuration run deep-scans every package that loads in that configuration. A package that does not type-check there (other than one with no file, which is stubbed) fails the run.
+  - A nested module that holds only tagged files fails with go-arch-lint's raw error, not a named line.
+- Next best step: owner merges PR #26, then the next ready feature in `feature_list.json`.

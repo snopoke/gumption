@@ -2,36 +2,33 @@
 
 ## Verified Now
 
-- What is currently working: m0-004 is `passing` on `sk/eloquent-goodall-hu586n` (PR #25, reviewer Accept in round 3, ready; the owner merges because it touches `/schema/`). `schema/event.v1.json` is the wire contract; `domain.ParseEvent`/`domain.Validate` apply the same rules; `internal/ingest/schema_agreement_test.go` checks both on every fixture in `schema/fixtures/` and on 24,021 mutations. `just check` is green.
-- What verification actually ran: the three m0-004 verification steps, three deliberate drifts that each failed the agreement test, a Python `jsonschema` cross-check of the fixtures (not in CI). Pointers in the m0-004 `evidence`.
+- What is currently working: m0-015 is `passing` on `sk/funny-bohr-pzype5` (PR #26, reviewer Accept in round 3, ready; the owner merges per its `human_gate`). `just arch` runs `scripts/arch.py`, so go-arch-lint's deep scan checks a package whose files are all behind build tags or another GOOS instead of aborting. It also deep-scans every non-test file behind constraints under a configuration that loads it. `just check` is green, and CI `verify` is green on 578ac33.
+- What verification actually ran: the three m0-015 verification steps and six mutations of `scripts/arch.py`, each caught by `just arch-canaries`. Pointers are in the m0-015 `evidence`.
 
 ## Changed This Session
 
-- Code or behavior added: `internal/domain/{event,decode,validate,number}.go` and tests, the agreement test in `internal/ingest`, `docs/protocol/event-v1.md`.
-- Infrastructure or harness changes: `schema/` (human-owned) created. New test dependency `github.com/santhosh-tekuri/jsonschema/v6` (used only in `internal/ingest` tests). Session 005 moved to `docs/progress/2026-11.md`.
-- Decisions: the contract choices are listed in the Session 010 entry of `claude-progress.md` and in the PR description. No new human question. D-011 (#22) still has no answer.
+- Code or behavior added: `scripts/arch.py`, `scripts/test_arch.py`, and `CONSTRAINT_CASES` in `scripts/arch_canaries.py`. The `just arch` recipe now runs the script. README updated.
+- Infrastructure or harness changes: none in human-owned paths; `.go-arch-lint.yml` is unchanged. Session 006 moved to `docs/progress/2026-12.md`.
+- Decisions: listed in the Session 011 entry of `claude-progress.md`. No new human question. D-011 (#22) still has no answer.
 
 ## Broken Or Unverified
 
 - Known defect: none.
-- Unverified path: none for this feature. Ingest intake does not exist yet, so no HTTP path uses `ParseEvent`.
+- Unverified path: nothing in the repo is behind build constraints yet, so on `main` the extra runs only happen in the canaries.
 - Risk for the next session:
-  - PR #25 touches `/schema/`: the owner merges it. If it is still open, check it for review comments first; any change the owner asks for in a rule goes into the schema, a fixture and the domain code together.
-  - The `ts` year range (1970–9999) applies to the written year, not UTC; the owner chose to keep the contract (2026-12-08). m1-003 (intake) must reject or clamp out-of-range UTC years; see its `notes`.
-  - A change to an event rule must change `schema/event.v1.json`, `schema/fixtures/` and `internal/domain` together; the agreement test fails otherwise.
-  - The ingest intake feature must keep `schema_agreement_test.go` in `internal/ingest`.
-  - `TestSchemaAndDomainAgreeOnHugeExponents` adds ~9 s to `just check`. Moving it to a slower target changes what `just check` runs, so it needs the owner.
-  - The go-arch-lint deep-scan risk from m0-014 still holds until m0-015: keep one untagged file in each package.
+  - PR #26: the feature's `human_gate` leaves the merge to the owner. If the PR is still open, check it for review comments first.
+  - An extra-configuration run deep-scans every package that loads there. A package that does not type-check under, say, GOOS=windows fails `just arch` once any `_windows.go` file exists. A nested module that holds only tagged files fails with go-arch-lint's raw error.
+  - The `ts` year range (1970–9999) applies to the written year, not to UTC. m1-003 (intake) must reject or clamp out-of-range UTC years; see its `notes`.
+  - Any change to an event rule must change `schema/event.v1.json`, `schema/fixtures/` and `internal/domain` together.
+  - `TestSchemaAndDomainAgreeOnHugeExponents` adds about 9 s to `just check`. Moving it out needs the owner.
 
 ## Next Best Step
 
-- Highest-priority unfinished feature: m0-015 "Arch check for packages whose files are all behind build constraints" (priority 5, ready). It changes `.go-arch-lint.yml` (human-owned).
-- Why it is next: lowest priority number that is ready once m0-004 is done.
-- What counts as passing: the feature's `verification` steps in `feature_list.json`.
-- What must not change during that step: `docs/design.md` and the lint limits, unless the owner approves.
+- Highest-priority unfinished feature: the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing`, once PR #26 merges.
+- What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands
 
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
-- Focused debug command: `mise exec -- go test ./internal/domain/ ./internal/ingest/ -run 'Agree|ParseEvent|Validate' -v`
+- Focused debug command: `mise exec -- python3 scripts/arch.py` and `mise exec -- python3 scripts/arch_canaries.py`
