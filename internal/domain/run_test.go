@@ -268,3 +268,23 @@ func TestMergeOrdersReusedIDsByContent(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// On a reused event ID with the same timestamp, the greater value wins
+// (docs/concepts/runs-and-merge-rules.md → Duplicates).
+func TestMergeTieGoesToGreaterValue(t *testing.T) {
+	a := ev("01", domain.EventFailed, 0)
+	a.Queue, a.Tags, a.Error = "a", map[string]string{"tenant": "a"}, &domain.ErrorInfo{Type: "E", Message: "a"}
+	b := a
+	b.Queue, b.Tags, b.Error = "b", map[string]string{"tenant": "b"}, &domain.ErrorInfo{Type: "E", Message: "b"}
+	c := ev("01", domain.EventRevoked, 0) // same rank, ID and ts: "revoked" > "failed"
+	for _, events := range [][]domain.Event{{a, b, c}, {c, b, a}} {
+		r := mergeOne(t, events...)
+		if r.Queue != "b" || r.Tags["tenant"] != "b" || r.State != domain.RunRevoked || r.Error != nil {
+			t.Errorf("queue %q, tags %v, state %q, error %+v; want the greater values", r.Queue, r.Tags, r.State, r.Error)
+		}
+	}
+	r := mergeOne(t, b, a)
+	if r.Error == nil || r.Error.Message != "b" {
+		t.Errorf("error %+v, want message b", r.Error)
+	}
+}

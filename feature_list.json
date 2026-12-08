@@ -231,7 +231,7 @@
       "area": "domain",
       "title": "Run merge rules with property-based tests",
       "user_visible_behavior": "Events for a run merge to the same run state regardless of order or duplication.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "sk/dreamy-knuth-w9f6m8",
       "depends_on": [
         "m0-004"
@@ -244,8 +244,15 @@
         "Coverage for internal/domain is at least 90%.",
         "`just check` exits 0."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/27; reviewer Accept in round 2 (recorded in the PR description).",
+        "Step 1: internal/domain/run.go Merge/MergeEvents; TestMergeScenarios, TestMergeEventsFollowsTheRules (oracle for every field), TestMergeTieGoesToGreaterValue.",
+        "Step 2: run_property_test.go (testing/quick, seed 20261208, 2000 cases): TestMergeIsCommutative, TestMergeIsAssociative, TestMergeIsIdempotent, TestMergeZeroRunIsIdentity, TestMergeEventsIgnoresOrderAndDuplicates, TestMergeOfPartsEqualsMergeOfWhole; run_test.go TestMergeOrdersReusedIDsByContent.",
+        "Step 3: TestDerivedStatesAreNotSettableByEvents, TestDerivedStatesNeverMerged.",
+        "Step 4: go test -count=1 -cover ./internal/domain/ -> 98.0% (floor 90%).",
+        "Step 5: mise exec -- just check exit 0; CI verify green on 0166570: https://github.com/snopoke/gumption/actions/runs/48084064070. Mutation check: ~30 builder + 36 reviewer mutations of run.go/run_compare.go, all caught."
+      ],
+      "notes": "Rules and agent decisions: docs/concepts/runs-and-merge-rules.md and claude-progress.md Session 012. Tags come from one event (earliest with tags), not a union. The eventstore task_runs view must match domain.MergeEvents, including value tie-breaks for reused event IDs."
     },
     {
       "id": "m0-006",

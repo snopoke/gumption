@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: m0-005 merge rules on `sk/dreamy-knuth-w9f6m8` (PR #27). `domain.Merge` is commutative, associative and idempotent with the zero `Run` as identity; `domain.MergeEvents` folds events into one run per (task_id, attempt). `just check` is green; `internal/domain` coverage 98.0%.
+- What is currently working: m0-005 is `passing` (reviewer Accept in round 2) with its merge rules on `sk/dreamy-knuth-w9f6m8` (PR #27). `domain.Merge` is commutative, associative and idempotent with the zero `Run` as identity; `domain.MergeEvents` folds events into one run per (task_id, attempt). `just check` is green; `internal/domain` coverage 98.0%.
 - What verification actually ran: the five m0-005 verification steps (pointers in its `evidence`) and about 30 mutations of `run.go`/`run_compare.go`, each caught.
 
 ## Changed This Session
@@ -23,7 +23,7 @@
 
 ## Next Best Step
 
-- If PR #27 is still open: check for the reviewer's verdict and CI; merge it when Accept is recorded (agent-owned, no `human_gate`).
+- If PR #27 is still open: Accept is recorded in its description; merge it once CI is green (agent-owned, no `human_gate`).
 - Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing`.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 

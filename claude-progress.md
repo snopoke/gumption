@@ -11,8 +11,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 7 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015 merged in PRs #13, #20, #21, #23, #24, #25, #26).
-- m0-005: `in_progress` on PR #27 (`sk/dreamy-knuth-w9f6m8`). `internal/domain/run.go` holds `Run`, `Merge`, `MergeEvents`; property tests in `run_property_test.go`; rules in `docs/concepts/runs-and-merge-rules.md`. Reviewer round 1 Revise (fixed); round 2 pending.
+- Features passing: 8 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015 merged in PRs #13, #20, #21, #23, #24, #25, #26; m0-005 on PR #27).
+- m0-005: `passing` on PR #27 (`sk/dreamy-knuth-w9f6m8`), reviewer Accept in round 2; agent-owned, so the builder merges. `internal/domain/run.go` holds `Run`, `Merge`, `MergeEvents`; property tests in `run_property_test.go`; rules in `docs/concepts/runs-and-merge-rules.md`.
 - Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
 - Current blocker: none. Next ready after m0-005: see `feature_list.json` (lowest priority `not_started` with deps passing).
 
@@ -131,6 +131,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Property tests use stdlib `testing/quick` with math/rand (domain may import no third-party module, tests included); two `//nolint:gosec` for G404 with reasons.
 - Verification run: see m0-005 `evidence`. Mutation check: about 30 mutations of `run.go`/`run_compare.go` (rules, directions, tie-breaks, UTC, case, normalisation), each caught by a failing test once round-1 fixes were in.
 - Review: round 1 **Revise**. Three error tie-breaks (Message, Lineno, InApp) survived mutation; `sameKeyRuns` picked a key in map order; AGENTS.md wrongly said a union breaks idempotence; the tag-rule change was not recorded. All fixed: `TestMergeOrdersReusedIDsByContent` flips one field at a time (also caught the tags tie-breaks), `sameKeyRuns` checks every shared key in sorted order.
+  Round 2: **Accept** (all 2s); 36 reviewer mutations, all caught except three that only reverse which value wins a tie. Its optional nit is fixed: `TestMergeTieGoesToGreaterValue` pins the direction (catches those three).
 - Lesson for agents: a mutation harness must report build failures; grepping only `--- FAIL` makes a non-compiling mutant look like a survivor.
 - Known risk or unresolved issue: the eventstore (ClickHouse `task_runs`) must implement the same tie-breaks; `argMax` by a tuple ending in event_id is not enough for a reused event ID with different content. Its feature should test agreement with `domain.MergeEvents`.
-- Next best step: reviewer round 2; on Accept, merge PR #27 (agent-owned). Then the next ready feature.
+- Next best step: PR #27 merged by the builder (if not, merge it: agent-owned, Accept recorded). Then the next ready feature in `feature_list.json`.
