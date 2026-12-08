@@ -461,7 +461,7 @@
         "Integration test posts `gumption sim` output and asserts counts."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "From m0-004 (owner, 2026-12-08): the v1 schema checks the ts year (1970-9999) as written, not in UTC; e.g. 9999-12-31T23:59:59-01:00 is year 10000 in UTC and fails Go JSON marshalling. Intake or storage must reject or clamp such ts in UTC."
     },
     {
       "id": "m1-004",
