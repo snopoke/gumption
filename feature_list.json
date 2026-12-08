@@ -231,8 +231,8 @@
       "area": "domain",
       "title": "Run merge rules with property-based tests",
       "user_visible_behavior": "Events for a run merge to the same run state regardless of order or duplication.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/dreamy-knuth-w9f6m8",
       "depends_on": [
         "m0-004"
       ],
