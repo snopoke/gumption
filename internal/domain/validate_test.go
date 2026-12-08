@@ -144,3 +144,23 @@ func TestParseEventIntegerSpellings(t *testing.T) {
 		})
 	}
 }
+
+// A rejected tag key is quoted in the reason only up to the key length
+// limit, and ParseEvent rejects an over-long key before decoding its value,
+// so neither the field path nor the reason carries the whole key.
+func TestTagKeyErrorIsBounded(t *testing.T) {
+	key := strings.Repeat("k", 100_000)
+	e := validEvent()
+	e.Tags = map[string]string{key: "v"}
+	err := domain.Validate(e)
+	var verr *domain.ValidationError
+	if !errors.As(err, &verr) || verr.Field != "tags" || len(verr.Reason) > 2*domain.MaxTagKeyLength+64 {
+		t.Fatalf("Validate: got %.200v", err)
+	}
+	line := `{"v":1,"event_id":"0193f0c2-6b1e-7a3c-9f00-5d2b8c4e1a77","type":"enqueued",` +
+		`"ts":"2026-11-25T18:04:11Z","task_id":"t","task_name":"n","attempt":1,"tags":{"` + key + `":1}}`
+	_, err = domain.ParseEvent([]byte(line))
+	if !errors.As(err, &verr) || verr.Field != "tags" || len(verr.Reason) > 2*domain.MaxTagKeyLength+64 {
+		t.Fatalf("ParseEvent: got %.200v", err)
+	}
+}

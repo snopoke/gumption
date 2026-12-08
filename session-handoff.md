@@ -17,6 +17,7 @@
 - Unverified path: none for this feature. Ingest intake does not exist yet, so no HTTP path uses `ParseEvent`.
 - Risk for the next session:
   - PR #25 touches `/schema/`: the owner merges it. If it is still open, check it for review comments first; any change the owner asks for in a rule goes into the schema, a fixture and the domain code together.
+  - Open on PR #25 for the owner: the `ts` year range (1970–9999) applies to the written year, not UTC; `9999-12-31T23:59:59-01:00` is accepted but cannot be JSON-marshalled in UTC. Suggested fix: written years 1971–9998 in the schema pattern and `tsPattern`, plus fixtures.
   - A change to an event rule must change `schema/event.v1.json`, `schema/fixtures/` and `internal/domain` together; the agreement test fails otherwise.
   - The ingest intake feature must keep `schema_agreement_test.go` in `internal/ingest`.
   - `TestSchemaAndDomainAgreeOnHugeExponents` adds ~9 s to `just check`. Moving it to a slower target changes what `just check` runs, so it needs the owner.

@@ -113,8 +113,14 @@ func decodeTags(raw json.RawMessage) (map[string]string, *ValidationError) {
 	if err != nil {
 		return nil, err
 	}
+	if len(obj) > MaxTags {
+		return nil, errTooManyTags()
+	}
 	tags := make(map[string]string, len(obj))
 	for _, k := range slices.Sorted(maps.Keys(obj)) { // sorted: the error names the same tag every time
+		if err = checkTagKey(k); err != nil {
+			return nil, err // before the value, so no error path carries an unbounded key
+		}
 		if tags[k], err = decodeString("tags."+k, obj[k]); err != nil {
 			return nil, err
 		}
@@ -160,6 +166,9 @@ func decodeStack(raw json.RawMessage) ([]Frame, *ValidationError) {
 	var items []json.RawMessage
 	if err := json.Unmarshal(raw, &items); err != nil {
 		return nil, invalid("error.stack", "must be an array")
+	}
+	if len(items) > MaxStackFrames {
+		return nil, errTooManyFrames() // before decoding any frame
 	}
 	frames := make([]Frame, len(items))
 	for i, item := range items {

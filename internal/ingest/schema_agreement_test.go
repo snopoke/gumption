@@ -100,16 +100,22 @@ func TestSchemaAndDomainAgreeOnHugeExponents(t *testing.T) {
 	s := compileSchema(t)
 	base := readFixtures(t, "valid")["type-succeeded"]
 	zeros := func(n int) string { return strings.Repeat("0", n) }
-	for _, num := range []string{
-		"1" + zeros(1_000_000) + "e-1000000", "1." + zeros(1_000_000), // limit: integral, accepted
-		"1" + zeros(1_000_001) + "e-1000001", "1." + zeros(1_000_001), // past it: rejected
+	for _, c := range []struct {
+		num  string
+		want bool
+	}{
+		{"1" + zeros(1_000_000) + "e-1000000", true}, {"1." + zeros(1_000_000), true}, // limit: integral, accepted
+		{"1" + zeros(1_000_001) + "e-1000001", false}, {"1." + zeros(1_000_001), false}, // past it: rejected
 	} {
-		line, ok := mutate(t, base, "duration_ms", json.Number(num))
+		line, ok := mutate(t, base, "duration_ms", json.Number(c.num))
 		if !ok {
 			t.Fatal("type-succeeded fixture has no top-level object")
 		}
-		if sa, da := schemaAccepts(s, line), domainAccepts(line); sa != da {
-			t.Errorf("duration_ms = %.12s... (%d bytes): schema accepts %v, domain accepts %v", num, len(num), sa, da)
+		// Both verdicts are checked against want, so the two sides cannot
+		// agree by both rejecting a number that is meant to be accepted.
+		if sa, da := schemaAccepts(s, line), domainAccepts(line); sa != c.want || da != c.want {
+			t.Errorf("duration_ms = %.12s... (%d bytes): schema accepts %v, domain accepts %v, want %v",
+				c.num, len(c.num), sa, da, c.want)
 		}
 	}
 }
