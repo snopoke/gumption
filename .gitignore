@@ -27,3 +27,6 @@ __pycache__/
 /playwright-report/
 /web/test-results/
 /web/playwright-report/
+
+# Coverage profiles (just test-integration)
+/.coverage/

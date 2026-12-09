@@ -70,7 +70,7 @@ fails if the committed code differs. sqlc is pinned in `mise.toml`.
 ## Integration tests: testcontainers
 
 ```bash
-just test-integration   # go test -tags integration -count=1 ./...
+just test-integration   # go test -tags integration -count=1 -coverpkg=./... ./...
 ```
 
 Files with the build tag `integration` start real servers in Docker with
@@ -83,5 +83,5 @@ Files with the build tag `integration` start real servers in Docker with
   with the `deploy/clickhouse` configuration.
 
 Each package starts its containers once, in `TestMain`. `just test` and
-`just check` do not need Docker; `just test-integration` does (CI runs it
-from m0-009). `just lint` and `just arch` check the tagged files too.
+`just check` do not need Docker; `just test-integration` does (CI runs it in
+the `integration` job, then the coverage gate: docs/dev/ci.md). `just lint` and `just arch` check the tagged files too.

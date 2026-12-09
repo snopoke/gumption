@@ -19,6 +19,7 @@
 /web/eslint.config.*        @snopoke
 /web/tsconfig*.json         @snopoke
 /.github/                   @snopoke
+/.gitleaksignore            @snopoke
 
 # Design, ADRs, harness
 /docs/design.md             @snopoke
