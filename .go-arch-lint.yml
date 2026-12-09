@@ -12,6 +12,8 @@
 # same ports; go-arch-lint does not allow a component to import itself unless
 # it is listed. Nothing imports another module's
 # implementation; only cmd/gumption wires implementations together.
+# platform may be imported by every module and domain by every module except
+# platform (DECISIONS.md D-011); the design table names both in each cell.
 # Third-party modules: never in platform or domain (ports or
 # implementations); allowed everywhere else.
 #
@@ -80,68 +82,68 @@ deps:
     mayDependOn: [domain, platform]
   domain-impl:
     mayDependOn: [domain, domain-impl, platform]
-  # ingest: `domain`, `eventstore` port, `metastore` port
+  # ingest: `platform`, `domain`, `eventstore` port, `metastore` port
   ingest:
-    mayDependOn: [ingest, domain, eventstore, metastore]
+    mayDependOn: [ingest, platform, domain, eventstore, metastore]
     anyVendorDeps: true
   ingest-impl:
-    mayDependOn: [ingest, ingest-impl, domain, eventstore, metastore]
+    mayDependOn: [ingest, ingest-impl, platform, domain, eventstore, metastore]
     anyVendorDeps: true
-  # eventstore: `domain`
+  # eventstore: `platform`, `domain`
   eventstore:
-    mayDependOn: [eventstore, domain]
+    mayDependOn: [eventstore, platform, domain]
     anyVendorDeps: true
   eventstore-impl:
-    mayDependOn: [eventstore, eventstore-impl, domain]
+    mayDependOn: [eventstore, eventstore-impl, platform, domain]
     anyVendorDeps: true
-  # metastore: `domain`
+  # metastore: `platform`, `domain`
   metastore:
-    mayDependOn: [metastore, domain]
+    mayDependOn: [metastore, platform, domain]
     anyVendorDeps: true
   metastore-impl:
-    mayDependOn: [metastore, metastore-impl, domain]
+    mayDependOn: [metastore, metastore-impl, platform, domain]
     anyVendorDeps: true
-  # query: `domain`, `eventstore` port
+  # query: `platform`, `domain`, `eventstore` port
   query:
-    mayDependOn: [query, domain, eventstore]
+    mayDependOn: [query, platform, domain, eventstore]
     anyVendorDeps: true
   query-impl:
-    mayDependOn: [query, query-impl, domain, eventstore]
+    mayDependOn: [query, query-impl, platform, domain, eventstore]
     anyVendorDeps: true
-  # identity: `domain`, `metastore` port
+  # identity: `platform`, `domain`, `metastore` port
   identity:
-    mayDependOn: [identity, domain, metastore]
+    mayDependOn: [identity, platform, domain, metastore]
     anyVendorDeps: true
   identity-impl:
-    mayDependOn: [identity, identity-impl, domain, metastore]
+    mayDependOn: [identity, identity-impl, platform, domain, metastore]
     anyVendorDeps: true
-  # alerting: `domain`, `query`, `metastore` port, `notify` port
+  # alerting: `platform`, `domain`, `query`, `metastore` port, `notify` port
   alerting:
-    mayDependOn: [alerting, domain, query, metastore, notify]
+    mayDependOn: [alerting, platform, domain, query, metastore, notify]
     anyVendorDeps: true
   alerting-impl:
-    mayDependOn: [alerting, alerting-impl, domain, query, metastore, notify]
+    mayDependOn: [alerting, alerting-impl, platform, domain, query, metastore, notify]
     anyVendorDeps: true
-  # notify: `domain`
+  # notify: `platform`, `domain`
   notify:
-    mayDependOn: [notify, domain]
+    mayDependOn: [notify, platform, domain]
     anyVendorDeps: true
   notify-impl:
-    mayDependOn: [notify, notify-impl, domain]
+    mayDependOn: [notify, notify-impl, platform, domain]
     anyVendorDeps: true
-  # probes: `domain`, `ingest` sink
+  # probes: `platform`, `domain`, `ingest` sink
   probes:
-    mayDependOn: [probes, domain, ingest]
+    mayDependOn: [probes, platform, domain, ingest]
     anyVendorDeps: true
   probes-impl:
-    mayDependOn: [probes, probes-impl, domain, ingest]
+    mayDependOn: [probes, probes-impl, platform, domain, ingest]
     anyVendorDeps: true
-  # api: service ports only, never adapters
+  # api: `platform`, `domain`, service ports only, never adapters
   api:
-    mayDependOn: [api, ingest, query, identity, alerting, notify, probes]
+    mayDependOn: [api, platform, domain, ingest, query, identity, alerting, notify, probes]
     anyVendorDeps: true
   api-impl:
-    mayDependOn: [api, api-impl, ingest, query, identity, alerting, notify, probes]
+    mayDependOn: [api, api-impl, platform, domain, ingest, query, identity, alerting, notify, probes]
     anyVendorDeps: true
   # The binary's entrypoint wires every module and plugin together.
   cmd:

@@ -82,7 +82,13 @@ def parse_design(text: str) -> Rules:
         if name == "api":
             if "service ports only" not in may:
                 raise ValueError(f"docs/design.md: api cell changed ({may!r}); update API_SERVICE_PORTS")
-            deps[name] = API_SERVICE_PORTS
+            # Modules the cell names (platform and domain, D-011), then the
+            # service ports it describes without naming them.
+            named = tuple(re.findall(r"`([a-z]+)`", may))
+            unknown = [n for n in named if n not in names or n in API_SERVICE_PORTS]
+            if unknown:
+                raise ValueError(f"docs/design.md: api: cannot read 'May import' cell {may!r}")
+            deps[name] = named + API_SERVICE_PORTS
             continue
         if may == "stdlib only":
             deps[name] = ()

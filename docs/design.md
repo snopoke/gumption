@@ -106,16 +106,18 @@ Each module is a Go package under `internal/` with a public interface file (`por
 | --- | --- | --- |
 | `platform` | Config, logging, self-metrics, clock, ID generation | stdlib only |
 | `domain` | Event, run, and query types; merge rules; validation. Pure code, no I/O | `platform` |
-| `ingest` | HTTP intake, ingest-key auth, decoding, validation, batching, write to `EventSink` | `domain`, `eventstore` port, `metastore` port |
-| `eventstore` | `EventStore` port + ClickHouse adapter: inserts, run stitching, rollups, retention | `domain` |
-| `metastore` | PostgreSQL via sqlc: projects, users, rules, dashboards, error-group status | `domain` |
-| `query` | Turns `MetricQuery` and `RunListQuery` into store reads; picks raw, 1-minute or 1-hour tier | `domain`, `eventstore` port |
-| `identity` | Users, sessions, invites, API tokens, project membership, authorisation checks | `domain`, `metastore` port |
-| `alerting` | Rule evaluation, alert state machine, dispatch with cooldown | `domain`, `query`, `metastore` port, `notify` port |
-| `notify` | `Notifier` port + built-in plugins (Slack, Instatus, webhook, email) | `domain` |
-| `probes` | `BrokerProbe` port + plugins; scheduled depth sampling | `domain`, `ingest` sink |
-| `api` | Handlers generated from OpenAPI; thin mapping to services | service ports only, never adapters |
+| `ingest` | HTTP intake, ingest-key auth, decoding, validation, batching, write to `EventSink` | `platform`, `domain`, `eventstore` port, `metastore` port |
+| `eventstore` | `EventStore` port + ClickHouse adapter: inserts, run stitching, rollups, retention | `platform`, `domain` |
+| `metastore` | PostgreSQL via sqlc: projects, users, rules, dashboards, error-group status | `platform`, `domain` |
+| `query` | Turns `MetricQuery` and `RunListQuery` into store reads; picks raw, 1-minute or 1-hour tier | `platform`, `domain`, `eventstore` port |
+| `identity` | Users, sessions, invites, API tokens, project membership, authorisation checks | `platform`, `domain`, `metastore` port |
+| `alerting` | Rule evaluation, alert state machine, dispatch with cooldown | `platform`, `domain`, `query`, `metastore` port, `notify` port |
+| `notify` | `Notifier` port + built-in plugins (Slack, Instatus, webhook, email) | `platform`, `domain` |
+| `probes` | `BrokerProbe` port + plugins; scheduled depth sampling | `platform`, `domain`, `ingest` sink |
+| `api` | Handlers generated from OpenAPI; thin mapping to services | `platform`, `domain`, service ports only, never adapters |
 | `web` | React SPA, embedded in the binary with `go:embed` | generated API client only |
+
+`platform` (logging, clock, IDs, supervised goroutines) may be imported by every module, and `domain` by every module except `platform`, so that `api` can name the domain types its service ports use (DECISIONS.md D-011).
 
 ### Process roles
 

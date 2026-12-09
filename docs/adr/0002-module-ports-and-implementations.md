@@ -65,8 +65,10 @@ adapter, and the port-versus-adapter rule could not be enforced.
 - Every module except `domain` is currently forbidden to import `platform`,
   as the table says. That conflicts with the rule that only `platform` may
   start goroutines (`tools/ruleguard/rules.go`), and with `api` needing
-  `domain` types. DECISIONS.md D-011 asks the owner; until then the table is
-  enforced as written.
+  `domain` types. DECISIONS.md D-011 asked the owner, who chose option C
+  (2026-12-08): every module may import the `platform` port, and every module
+  except `platform` the `domain` port. The design table now names both in
+  each cell, so the canary matrix covers them like any other allowance.
 
 ## Alternatives considered
 - One package per module, port and adapter together: matches the design's
