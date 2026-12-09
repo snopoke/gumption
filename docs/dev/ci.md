@@ -52,7 +52,11 @@ failure, add tests for the uncovered code; never lower a floor (it is a
   comment saying why; that file is human-owned. A real secret must be
   rotated, not ignored: removing it from the branch does not remove it from
   the history. `scripts/secrets_canary.py` then commits a freshly generated
-  GitHub token to a throwaway repository and requires gitleaks to fail on it.
+  GitHub token to a throwaway repository that holds the project's
+  `.gitleaks.toml` and `.gitleaksignore` (if present), and requires gitleaks
+  to fail on it, so a config that allowlists everything turns it red
+  (`scripts/test_secrets_canary.py`). Both files are human-owned. Inline
+  `gitleaks:allow` comments also silence a finding; reviewers reject them.
 - **govulncheck** (`just vulncheck`, a `tool` in `go.mod`) reports only
   vulnerabilities in functions the code can reach. Fix by upgrading the
   module (`go get <module>@<fixed version>`).
