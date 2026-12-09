@@ -321,8 +321,8 @@
       "area": "storage",
       "title": "Dev dependencies, migrations framework, and integration test harness",
       "user_visible_behavior": "`docker compose up` starts PostgreSQL and ClickHouse for development; goose migrations and sqlc are wired; integration tests run against real databases via testcontainers.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-8y3ob9",
       "depends_on": [
         "m0-003"
       ],
