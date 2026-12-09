@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Fail if committed generated code differs from what `just gen` writes.
+
+docs/design.md -> Mechanical guardrails 3: generated code is never edited by
+hand; CI regenerates it and fails on any difference. This script copies the
+project as it is on disk (tracked and untracked files that git does not
+ignore, uncommitted edits included) to a temporary directory, runs `just gen`
+there, and compares every file under each generated directory, both ways:
+
+- stale:   the file in the repo differs from the regenerated one (hand-edited,
+           or the contract changed and `just gen` was not run);
+- missing: `just gen` writes a file the repo does not have;
+- extra:   the repo has a file in a generated directory that `just gen` does
+           not write (for example the output of a removed generator).
+
+The project itself is never modified. Generated directories hold generated
+files only; hand-written code goes elsewhere.
+
+Run by `just gen-check` (part of `just check`). Fix a failure with
+`just gen` and commit the result.
+"""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Directories whose every file `just gen` writes. Add one with each generator.
+GENERATED_DIRS = ("internal/api/gen",)
+
+GEN_CMD = ("just", "gen")
+
+
+def project_files(root: Path) -> list[str]:
+    """Tracked and untracked, not ignored, existing files, relative to root."""
+    out = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=root, check=True, capture_output=True,
+    ).stdout.decode()
+    return sorted(f for f in out.split("\0") if f and (root / f).is_file())
+
+
+def copy_project(root: Path, dest: Path) -> None:
+    for rel in project_files(root):
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / rel, target)
+
+
+def snapshot(directory: Path) -> dict[str, bytes]:
+    """Relative path -> content of every file under directory."""
+    if not directory.is_dir():
+        return {}
+    return {
+        p.relative_to(directory).as_posix(): p.read_bytes()
+        for p in sorted(directory.rglob("*")) if p.is_file()
+    }
+
+
+def compare(gen_dir: str, regenerated: dict[str, bytes], committed: dict[str, bytes]) -> list[str]:
+    problems = []
+    for rel in sorted(regenerated.keys() | committed.keys()):
+        path = f"{gen_dir}/{rel}"
+        if rel not in committed:
+            problems.append(f"missing: {path} (`just gen` writes it; the repo does not have it)")
+        elif rel not in regenerated:
+            problems.append(f"extra: {path} (in a generated directory, but `just gen` does not write it)")
+        elif regenerated[rel] != committed[rel]:
+            problems.append(f"stale: {path} (differs from what `just gen` writes; never edit generated code)")
+    return problems
+
+
+def check(root: Path, gen_cmd: tuple[str, ...] = GEN_CMD,
+          gen_dirs: tuple[str, ...] = GENERATED_DIRS) -> list[str]:
+    with tempfile.TemporaryDirectory(prefix="gen-check-") as tmp:
+        copy = Path(tmp)
+        copy_project(root, copy)
+        res = subprocess.run(list(gen_cmd), cwd=copy, capture_output=True, text=True)
+        if res.returncode != 0:
+            return [f"`{' '.join(gen_cmd)}` failed (exit {res.returncode}):\n{res.stdout}{res.stderr}"]
+        problems = []
+        for d in gen_dirs:
+            problems += compare(d, snapshot(copy / d), snapshot(root / d))
+        return problems
+
+
+def main() -> int:
+    problems = check(ROOT)
+    if problems:
+        print("gen-check: generated code is not what `just gen` writes:", file=sys.stderr)
+        for p in problems:
+            print(f"  {p}", file=sys.stderr)
+        print("Run `just gen` and commit the result.", file=sys.stderr)
+        return 1
+    print(f"gen-check: ok ({', '.join(GENERATED_DIRS)} match `just gen`)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

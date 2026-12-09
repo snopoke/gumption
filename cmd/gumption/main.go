@@ -1,6 +1,6 @@
 // Command gumption is the Gumption server and operator CLI.
 //
-// Subcommands are added by later features (serve, sim, config, ...); see
+// Subcommands are added by later features (sim, config, ...); see
 // feature_list.json. This file keeps main tiny so the logic stays testable in
 // run.
 package main
@@ -22,6 +22,7 @@ Usage:
   gumption <command>
 
 Commands:
+  serve     serve the API (flags: --listen ADDR, default :8080)
   version   print the version and exit
   help      show this help
 `
@@ -32,6 +33,9 @@ func main() {
 
 // run executes one CLI invocation and returns the process exit code.
 func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "serve" {
+		return runServe(args[1:], stderr)
+	}
 	out, text, code := dispatch(args, stdout, stderr)
 	if _, err := io.WriteString(out, text); err != nil {
 		// Nowhere left to report it: the output stream itself failed.
