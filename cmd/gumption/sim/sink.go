@@ -31,9 +31,36 @@ type Pacing struct {
 // without getting one request per event (SDKs flush every 2 s too).
 const FlushInterval = 2 * time.Second
 
-// Stream sends every event of g to sink, then flushes it. It stops with
-// ctx's error once ctx is done. It returns how many events it sent.
+// StopFlushTimeout bounds the last flush after ctx is done, so an
+// interrupted run still delivers what it has buffered.
+const StopFlushTimeout = 5 * time.Second
+
+// pendingCounter is a sink that can say how many written events it has not
+// delivered yet.
+type pendingCounter interface{ Pending() int }
+
+// Stream sends every event of g to sink, then flushes it. Once ctx is done
+// it stops between events, flushes what the sink holds (with a fresh
+// timeout, since ctx is cancelled), and returns ctx's error, so the output
+// ends on a complete line. The count is of the events the sink delivered.
 func Stream(ctx context.Context, g *Generator, sink Sink, pacing *Pacing) (int, error) {
+	n, err := stream(ctx, g, sink, pacing)
+	if err == nil {
+		err = sink.Flush(ctx)
+	} else if ctx.Err() != nil {
+		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), StopFlushTimeout)
+		err = errors.Join(err, sink.Flush(fctx))
+		cancel()
+	}
+	if pc, ok := sink.(pendingCounter); ok {
+		n -= pc.Pending()
+	}
+	return n, err
+}
+
+// stream writes the events to sink without the final flush; n counts the
+// events written.
+func stream(ctx context.Context, g *Generator, sink Sink, pacing *Pacing) (int, error) {
 	n := 0
 	var lastFlush time.Time
 	if pacing != nil {
@@ -45,7 +72,7 @@ func Stream(ctx context.Context, g *Generator, sink Sink, pacing *Pacing) (int, 
 		}
 		ev, ok := g.Next()
 		if !ok {
-			break
+			return n, nil
 		}
 		if pacing != nil {
 			var err error
@@ -62,7 +89,6 @@ func Stream(ctx context.Context, g *Generator, sink Sink, pacing *Pacing) (int, 
 		}
 		n++
 	}
-	return n, sink.Flush(ctx)
 }
 
 // pace waits until ts, flushing first when the sink has held events for
@@ -133,6 +159,9 @@ func (s *HTTPSink) Write(ctx context.Context, line []byte) error {
 	s.count++
 	return nil
 }
+
+// Pending returns how many written events have not been sent.
+func (s *HTTPSink) Pending() int { return s.count }
 
 // Flush sends the pending batch, if any.
 func (s *HTTPSink) Flush(ctx context.Context) error {

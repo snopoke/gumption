@@ -211,6 +211,91 @@ func TestStreamStopsWhenContextIsDone(t *testing.T) {
 	}
 }
 
+// cancelAfter is a sink that cancels its context after `after` writes, as
+// an interrupt in the middle of a run would.
+type cancelAfter struct {
+	sim.Sink
+	after  int
+	cancel context.CancelFunc
+}
+
+func (c *cancelAfter) Write(ctx context.Context, line []byte) error {
+	if err := c.Sink.Write(ctx, line); err != nil {
+		return err
+	}
+	if c.after--; c.after == 0 {
+		c.cancel()
+	}
+	return nil
+}
+
+func (c *cancelAfter) Pending() int {
+	if pc, ok := c.Sink.(interface{ Pending() int }); ok {
+		return pc.Pending()
+	}
+	return 0
+}
+
+func TestStreamInterruptedLeavesCompleteLines(t *testing.T) {
+	g, err := sim.New(sim.DefaultProfile(), sim.Options{Start: testStart, Duration: time.Hour, Rate: 1000, Seed: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var buf bytes.Buffer
+	n, err := sim.Stream(ctx, g, &cancelAfter{Sink: sim.NewWriterSink(&buf), after: 2500, cancel: cancel}, nil)
+	if !errors.Is(err, context.Canceled) || n != 2500 {
+		t.Fatalf("Stream = %d, %v; want 2500 events and context.Canceled", n, err)
+	}
+	if buf.Len() < 64<<10 || !bytes.HasSuffix(buf.Bytes(), []byte("\n")) {
+		t.Fatalf("%d bytes written, want well over a bufio buffer, ending in a newline", buf.Len())
+	}
+	lines := bytes.Split(bytes.TrimSuffix(buf.Bytes(), []byte("\n")), []byte("\n"))
+	for i, line := range lines {
+		if _, err := domain.ParseEvent(line); err != nil {
+			t.Fatalf("line %d: %v", i+1, err)
+		}
+	}
+	if len(lines) != n {
+		t.Fatalf("%d lines, Stream reported %d", len(lines), n)
+	}
+}
+
+func TestStreamInterruptedSendsThePendingBatch(t *testing.T) {
+	rec := &ingestRecorder{t: t}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+	g, err := sim.New(sim.DefaultProfile(), sim.Options{Start: testStart, Duration: time.Hour, Rate: 1000, Seed: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	sink := &cancelAfter{Sink: &sim.HTTPSink{URL: srv.URL, Key: "key-123", Client: srv.Client()}, after: 1500, cancel: cancel}
+	n, err := sim.Stream(ctx, g, sink, nil)
+	if !errors.Is(err, context.Canceled) || n != 1500 {
+		t.Fatalf("Stream = %d, %v; want 1500 events and context.Canceled", n, err)
+	}
+	if got := len(rec.batches); got != 2 || len(rec.batches[0])+len(rec.batches[1]) != 1500 {
+		t.Fatalf("%d batches received, want 1000 + 500 events", got)
+	}
+}
+
+func TestStreamCountsOnlyDeliveredEvents(t *testing.T) {
+	rec := &ingestRecorder{t: t, status: http.StatusServiceUnavailable}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+	g, err := sim.New(sim.DefaultProfile(), sim.Options{Start: testStart, Duration: 5 * time.Second, Rate: 10, Seed: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := sim.Stream(context.Background(), g, &sim.HTTPSink{URL: srv.URL, Key: "key-123", Client: srv.Client()}, nil)
+	if err == nil || n != 0 {
+		t.Fatalf("Stream = %d, %v; want 0 delivered and the 503", n, err)
+	}
+}
+
 func TestMarshalEventParsesBack(t *testing.T) {
 	var buf bytes.Buffer
 	buf.Write(ndjson(t, sim.DefaultProfile(), sim.Options{Start: testStart, Duration: 30 * time.Second, Rate: 50, Seed: 8}))

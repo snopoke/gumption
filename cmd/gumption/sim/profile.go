@@ -68,7 +68,7 @@ const (
 	maxWorkers   = 10_000
 	maxRetries   = 100
 	maxMillis    = 7 * 24 * 3600 * 1000 // a week
-	minHeartbeat = 1000                 // so a long run cannot send millions of heartbeats
+	minHeartbeat = 1000                 // heartbeats are queued one at a time per run (Generator.Next)
 	tenantTagKey = "tenant"
 )
 

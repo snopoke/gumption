@@ -89,17 +89,17 @@ func (g *Generator) simulateAttempt(spec runSpec, attempt int64, at time.Time) (
 	return time.Time{}, false
 }
 
-// heartbeats queues a heartbeat every Profile.Heartbeat while a run works.
+// heartbeats queues the first heartbeat of a run that works for dur; Next
+// queues each following one when it pops the previous, so a long run holds
+// one pending heartbeat, not all of them.
 func (g *Generator) heartbeats(ev func(domain.EventType, time.Time) domain.Event, worker string, start time.Time, dur time.Duration) {
 	every := millis(float64(g.p.Heartbeat))
-	if every <= 0 {
+	if every <= 0 || every >= dur {
 		return
 	}
-	for d := every; d < dur; d += every {
-		hb := ev(domain.EventHeartbeat, start.Add(d))
-		hb.WorkerID = worker
-		g.emit(hb)
-	}
+	hb := ev(domain.EventHeartbeat, start.Add(every))
+	hb.WorkerID = worker
+	g.emitHeartbeat(hb, every, start.Add(dur))
 }
 
 // backoff is the delay before attempt+1 is enqueued, with up to 25% jitter.

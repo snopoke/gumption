@@ -14,7 +14,8 @@
 
 ## Broken Or Unverified
 
-- Known defect: none.
+- Known defect: none open. Review rounds 1 and 2 found and fixed: Ctrl-C ignored during a backfill, the ingest key in `-h` output, a cut-off last line and a dropped batch on interrupt, and all heartbeats of a long run queued at once (memory).
+- Still memory-heavy by design: every attempt of a run (up to `max_retries` + 1) is simulated when the run is enqueued, so pending events scale with runs in flight × attempts.
 - Unverified path: `--url` against the real ingest endpoint (m1-003 does not exist yet); covered by `httptest` servers only. `--realtime` is tested with a fake clock, not the wall clock.
 - Risk for the next session:
   - PR #31 (m0-008) waits on the owner and also edits `cmd/gumption/main.go`, `claude-progress.md` (its entry is Session 016) and `docs/progress/2026-12.md`. Whichever PR merges second resolves those conflicts: keep both subcommands and both session entries, and keep only the last 5 sessions.

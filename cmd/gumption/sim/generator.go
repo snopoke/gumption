@@ -91,15 +91,29 @@ func (g *Generator) Next() (domain.Event, bool) {
 	if !ok {
 		panic("sim: event queue holds a foreign item")
 	}
+	if next := item.ev.TS.Add(item.every); item.every > 0 && next.Before(item.until) {
+		hb := item.ev
+		hb.TS = next
+		g.emitHeartbeat(hb, item.every, item.until)
+	}
 	return item.ev, true
 }
 
 // emit queues one event of a run.
-func (g *Generator) emit(ev domain.Event) {
-	ev.Version = domain.ProtocolVersion
-	ev.EventID = g.uuidV7(ev.TS)
+func (g *Generator) emit(ev domain.Event) { g.push(queued{ev: ev}) }
+
+// emitHeartbeat queues a heartbeat that is followed by another every
+// `every` until `until`.
+func (g *Generator) emitHeartbeat(ev domain.Event, every time.Duration, until time.Time) {
+	g.push(queued{ev: ev, every: every, until: until})
+}
+
+func (g *Generator) push(item queued) {
+	item.ev.Version = domain.ProtocolVersion
+	item.ev.EventID = g.uuidV7(item.ev.TS)
 	g.seq++
-	heap.Push(&g.pending, queued{ev: ev, seq: g.seq})
+	item.seq = g.seq
+	heap.Push(&g.pending, item)
 }
 
 func (g *Generator) interArrival() time.Duration {
@@ -160,10 +174,13 @@ func formatUUID(b [16]byte) string {
 func millis(ms float64) time.Duration { return time.Duration(ms * float64(time.Millisecond)) }
 
 // queued is one pending event; seq breaks ties between equal timestamps in
-// the order the events were made, so the output is deterministic.
+// the order the events were made, so the output is deterministic. A
+// heartbeat with every > 0 is followed by another until `until`.
 type queued struct {
-	ev  domain.Event
-	seq uint64
+	ev    domain.Event
+	seq   uint64
+	every time.Duration
+	until time.Time
 }
 
 // eventQueue is a min-heap of pending events by (timestamp, seq).
