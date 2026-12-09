@@ -262,7 +262,7 @@
       "title": "OpenAPI skeleton with generated server and drift check",
       "user_visible_behavior": "api/openapi.yaml exists with /healthz, /readyz and the shared conventions; Go server stubs are generated from it, and CI fails if generated code is stale.",
       "status": "passing",
-      "owner": "claude/m0-006-1796789915",
+      "owner": "claude/m0-006-1796775594",
       "depends_on": [
         "m0-003"
       ],
@@ -275,16 +275,14 @@
         "`curl localhost:PORT/healthz` against `go run ./cmd/gumption serve` returns 200."
       ],
       "evidence": [
-        "PR https://github.com/snopoke/gumption/pull/29",
-        "Step 1: api/openapi.yaml 3.1.0 with /healthz, /readyz, Problem (application/problem+json), Cursor/Limit/PageInfo, x-permission; TestSharedComponentsExist passes.",
-        "Step 2: `just gen` -> internal/api/gen/server.gen.go (oapi-codegen v2.9.0 strict server); `just check` runs gen-check -> 'gen-check: ok'. scripts/test_gen_check.py (12) pass.",
-        "Step 3 canary: hand edit of server.gen.go -> `just check` exit 1 ('differs from just gen output'); reverted. Also caught: hand-written file with generated header, spec change without regen.",
-        "Step 4: TestEveryOperationFollowsConventions; deleting one x-permission -> go test ./internal/api FAIL; restored. TestCheckerCatchesBrokenOperations covers 9 broken cases.",
-        "Step 5: `go run ./cmd/gumption serve` + `curl localhost:8080/healthz` -> 200 {\"status\":\"ok\"}; SIGTERM -> stopped. TestServeAnswersHealthzAndShutsDown.",
-        "`mise exec -- just check` exit 0; coverage (go test -cover ./internal/api/httpapi) 96.2% after round 1 fixes, cmd/gumption 78.5%.",
-        "Review: round 1 Revise (design-cell lines, identity path), round 2 Accept on 285ff22 (all 2s). CI verify green: https://github.com/snopoke/gumption/actions/runs/48231011798"
+        "Step 1: api/openapi.yaml (3.1.0); TestSpecIsValidOpenAPI31, TestPathsUseVersionPrefix, TestErrorResponsesAreProblemDetails, TestSharedConventionsExist (internal/api/contract_test.go); docs/api/conventions.md",
+        "Step 2: `just gen` (oapi-codegen v2.9.0 strict-server, std-http-server) -> internal/api/gen/server.gen.go; `just check` runs gen-check (scripts/gen_check.py regenerates on a copy, fails on stale/missing/extra); scripts/test_gen_check.py (10 tests)",
+        "Step 3 canary 2026-12-09: edited Ok=\"okay\" in internal/api/gen/server.gen.go -> `just check` exit 1, 'stale: internal/api/gen/server.gen.go'; spec summary edit without `just gen` -> gen-check exit 1; both reverted, gen-check ok",
+        "Step 4: TestEveryOperationDeclaresPermission (internal/api/contract_test.go); canary: removing x-permission from /readyz fails it ('GET /readyz: no x-permission'); reverted",
+        "Step 5: `go run ./cmd/gumption serve --listen 127.0.0.1:18080`; `curl -i 127.0.0.1:18080/healthz` -> 200 {\"status\":\"ok\"}; /readyz 200; /api/v1/nope 404 problem+json. Test: TestServeAnswersHealthz (cmd/gumption)",
+        "PR https://github.com/snopoke/gumption/pull/28; reviewer Accept round 2 (all 2s) at d8bc12d after round-1 Revise (clock-free TestDefaultCheckTimeout; identity AGENTS.md listed). CI verify green; clean-clone ./init.sh exit 0"
       ],
-      "notes": "Also carries D-011 (C). Human-owned paths: api/openapi.yaml, .go-arch-lint.yml, docs/design.md, docs/adr/0002, internal/identity/AGENTS.md. Follow-ups: m0-007 adds the TS client to `just gen` and its header to gen_check.py if not a Go header; serve's --addr moves to config in m1-001. Review nit for later: contract_test pathItemFields should accept x- extension keys when the first is needed."
+      "notes": "Also applies D-011 (C). Responses validated against the spec with kin-openapi openapi3filter (internal/api/server tests). serve has no graceful shutdown yet (needs a platform goroutine helper). Owner merges (human-owned paths)."
     },
     {
       "id": "m0-007",
@@ -293,8 +291,8 @@
       "area": "web",
       "title": "Web app skeleton on the generated API client",
       "user_visible_behavior": "A React 19 + TypeScript strict SPA builds, is embedded in the binary, and talks to the server only through a client generated from api/openapi.yaml.",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "claude/m0-007-1796804411",
       "depends_on": [
         "m0-006"
       ],
@@ -306,8 +304,15 @@
         "`go run ./cmd/gumption serve` serves the SPA at / (go:embed); a Playwright smoke test loads it and saves a screenshot path as evidence.",
         "`just check` runs web typecheck, lint, unit tests and exits 0."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "Step 1: web/package.json pins vite 8.4.2, react 19.3.1, typescript 5.9.3, @tanstack/react-router 1.171.0, @tanstack/react-query 5.108.7, tailwindcss 4.3.5; shadcn/ui in web/src/components/ui; web/tsconfig.app.json strict + noUncheckedIndexedAccess.",
+        "Step 2: `just gen` writes web/src/api/gen/schema.gen.ts (openapi-typescript 7.13.0); client in web/src/api (openapi-fetch 0.17.0). gen-check flagged a hand edit (stale), a spec edit without regen (stale), a deleted file (missing).",
+        "Step 3: web/eslint.config.js bans any, non-null assertions, network globals outside src/api; web/.dependency-cruiser.cjs no-cross-feature, network-only-through-api. `just web-lint-canaries`: 19 cases (incl. tsc strict flags) ok; disabling a rule or flag fails them.",
+        "Step 4: `just e2e`: 6 passed (light+dark; overview, client route, API 404 problem+json; no console/CSP errors). Screenshots docs/evidence/m0-007/overview-chromium.png, overview-chromium-dark.png, not-found-*.png. go test ./web/ (94.4%, full CSP asserted), TestRoutesSplitAPIFromUI.",
+        "Step 5: `mise exec -- just check` exit 0 incl. web-typecheck, web-lint, web-lint-canaries, web-test (Vitest 2 passed), web-build. Clean-clone ./init.sh exit 0, tree clean after.",
+        "Review: round 1 Revise (stale dark screenshots, no tsc canaries, e2e CI follow-up); round 2 Accept, all 2s, on 1ab0325. CI verify green on 1ab0325. PR https://github.com/snopoke/gumption/pull/30 (owner merges: human-owned paths)."
+      ],
+      "notes": "Branch claude/m0-007-1796804411. Touches human-owned .go-arch-lint.yml, .github/CODEOWNERS, web/.dependency-cruiser.cjs, web/eslint.config.js, web/tsconfig*.json: owner merges. just e2e not in just check until CI has a browser (m0-009)."
     },
     {
       "id": "m0-008",
@@ -353,7 +358,7 @@
         "Coverage floors per module (90% domain/query/alerting/identity, 70% elsewhere) are enforced and coverage may not drop versus main."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "From m0-007: CI must also run `just e2e` (Playwright smoke against the real binary; install Chromium with `npx playwright install --with-deps chromium` in web/) and keep its screenshots as artifacts. Until then it runs only locally."
     },
     {
       "id": "m0-010",
@@ -417,7 +422,7 @@
         "Evaluator rubric run on M0 as a whole; verdict recorded in claude-progress.md."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "From m0-007 review: design guardrail 9 (files over 500 lines, functions over 80) is enforced for Go only; add ESLint max-lines / max-lines-per-function for web/ with canaries before this gate passes."
     },
     {
       "id": "m1-001",

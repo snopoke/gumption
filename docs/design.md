@@ -100,7 +100,7 @@ The Web UI has no private endpoints: if the UI can do it, a script can do it wit
 
 ### Modules and boundaries
 
-Each module is a Go package under `internal/` with a public interface file (`port.go`) and private implementation. Arrows below are the only allowed imports; CI fails on any other (see AI guardrails).
+Each module is a Go package under `internal/` with a public interface file (`port.go`) and private implementation. Arrows below are the only allowed imports; CI fails on any other (see AI guardrails). Every module may import `platform`, and every module but `platform` may import `domain` (D-011).
 
 | Module | Owns | May import |
 | --- | --- | --- |
@@ -116,8 +116,6 @@ Each module is a Go package under `internal/` with a public interface file (`por
 | `probes` | `BrokerProbe` port + plugins; scheduled depth sampling | `platform`, `domain`, `ingest` sink |
 | `api` | Handlers generated from OpenAPI; thin mapping to services | `platform`, `domain`, service ports only, never adapters |
 | `web` | React SPA, embedded in the binary with `go:embed` | generated API client only |
-
-`platform` (logging, clock, IDs, supervised goroutines) may be imported by every module, and `domain` by every module except `platform`, so that `api` can name the domain types its service ports use (DECISIONS.md D-011).
 
 ### Process roles
 

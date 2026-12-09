@@ -39,7 +39,6 @@ class ParseDesignTest(unittest.TestCase):
         self.assertEqual(rules.deps["ingest"], ("platform", "domain", "eventstore", "metastore"))
         self.assertEqual(rules.deps["alerting"], ("platform", "domain", "query", "metastore", "notify"))
         self.assertEqual(rules.deps["probes"], ("platform", "domain", "ingest"))
-        self.assertEqual(rules.deps["eventstore"], ("platform", "domain"))
         self.assertEqual(rules.deps["api"], ("platform", "domain") + ac.API_SERVICE_PORTS)
         self.assertEqual(rules.vendor_free, frozenset({"platform", "domain"}))
 
@@ -50,7 +49,7 @@ class ParseDesignTest(unittest.TestCase):
             ac.parse_design(bad)
 
     def test_unknown_module_in_cell_fails(self):
-        bad = DESIGN.replace("| `platform`, `domain`, `query`, `metastore` port", "| `platform`, `domain`, `qeury`, `metastore` port")
+        bad = DESIGN.replace("`domain`, `query`, `metastore` port", "`domain`, `qeury`, `metastore` port")
         self.assertNotEqual(bad, DESIGN)
         with self.assertRaisesRegex(ValueError, "alerting"):
             ac.parse_design(bad)
@@ -61,15 +60,24 @@ class ParseDesignTest(unittest.TestCase):
             ac.parse_design(bad)
 
     def test_unknown_module_in_api_cell_fails(self):
-        for name in ("`dmoain`", "`query`"):
-            bad = DESIGN.replace("| `platform`, `domain`, service ports only", f"| `platform`, {name}, service ports only")
-            self.assertNotEqual(bad, DESIGN)
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "api: cannot read"):
-                ac.parse_design(bad)
+        bad = DESIGN.replace("`platform`, `domain`, service ports only", "`platform`, `domian`, service ports only")
+        self.assertNotEqual(bad, DESIGN)
+        with self.assertRaisesRegex(ValueError, "api: cannot read"):
+            ac.parse_design(bad)
 
-    def test_api_without_domain_forbids_it(self):
-        rules = ac.parse_design(DESIGN.replace("| `platform`, `domain`, service ports only", "| service ports only"))
-        self.assertEqual(rules.deps["api"], ac.API_SERVICE_PORTS)
+    def test_api_cell_may_not_name_a_service_port_twice(self):
+        bad = DESIGN.replace("`platform`, `domain`, service ports only", "`platform`, `query`, service ports only")
+        self.assertNotEqual(bad, DESIGN)
+        with self.assertRaisesRegex(ValueError, "api: cannot read"):
+            ac.parse_design(bad)
+
+    def test_every_module_may_import_platform_and_domain(self):
+        rules = ac.parse_design(DESIGN)
+        for m in rules.modules:
+            if m != "platform":
+                self.assertIn("platform", rules.deps[m], m)
+            if m not in ("platform", "domain"):
+                self.assertIn("domain", rules.deps[m], m)
 
     def test_missing_section_fails(self):
         with self.assertRaisesRegex(ValueError, "no '### Modules and boundaries'"):

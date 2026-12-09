@@ -24,7 +24,7 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := run(t.Context(), tt.args, &stdout, &stderr)
+			code := run(tt.args, &stdout, &stderr)
 			if code != tt.wantCode {
 				t.Errorf("exit code = %d, want %d", code, tt.wantCode)
 			}
@@ -48,10 +48,10 @@ func (failWriter) Write([]byte) (int, error) { return 0, errors.New("write faile
 
 func TestRunReportsWriteFailure(t *testing.T) {
 	var ok bytes.Buffer
-	if code := run(t.Context(), []string{"version"}, failWriter{}, &ok); code != 1 {
+	if code := run([]string{"version"}, failWriter{}, &ok); code != 1 {
 		t.Errorf("stdout write failure: exit code = %d, want 1", code)
 	}
-	if code := run(t.Context(), nil, &ok, failWriter{}); code != 1 {
+	if code := run(nil, &ok, failWriter{}); code != 1 {
 		t.Errorf("stderr write failure: exit code = %d, want 1", code)
 	}
 }

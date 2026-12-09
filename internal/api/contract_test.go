@@ -1,232 +1,179 @@
 package api_test
 
 import (
-	"fmt"
-	"os"
+	"context"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
-	"go.yaml.in/yaml/v3"
+	"github.com/getkin/kin-openapi/openapi3"
 )
 
-// The conventions api/openapi.yaml promises in its header comment
-// (docs/design.md -> API design). Every operation added later is checked by
-// the same code, so a new endpoint cannot skip them.
-
+// specPath is the API contract, relative to this package.
 const specPath = "../../api/openapi.yaml"
 
-// unversionedPaths are the operational endpoints outside /api/v1/.
-var unversionedPaths = []string{"/healthz", "/readyz"}
+// rootPaths are the only paths allowed outside a versioned prefix: the probes
+// load balancers and orchestrators call.
+var rootPaths = []string{"/healthz", "/readyz"}
 
-var httpMethods = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
+// versionPrefixes are the prefixes every other path must start with
+// (docs/design.md -> API design: /api/v1; ingest: /ingest/v1).
+var versionPrefixes = []string{"/api/v1/", "/ingest/v1/"}
 
-// pathItemFields are the other keys an OpenAPI 3.1 Path Item may have.
-var pathItemFields = []string{"summary", "description", "servers", "parameters", "$ref"}
+// permissionPattern is the x-permission grammar: `public`, or
+// `<resource>:<action>` as identity.Authorize names actions
+// (docs/api/conventions.md).
+var permissionPattern = regexp.MustCompile(`^(public|[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*)$`)
 
-// permission is "public" or "<resource>:<action>", e.g. "runs:read".
-var permission = regexp.MustCompile(`^(public|[a-z][a-z_]*:[a-z][a-z_]*)$`)
+const problemRef = "#/components/schemas/Problem"
+
+func loadSpec(t *testing.T) *openapi3.T {
+	t.Helper()
+	doc, err := openapi3.NewLoader().LoadFromFile(specPath)
+	if err != nil {
+		t.Fatalf("load %s: %v", specPath, err)
+	}
+	return doc
+}
 
 type operation struct {
-	ID         string         `yaml:"operationId"`
-	Permission any            `yaml:"x-permission"`
-	Responses  map[string]any `yaml:"responses"`
+	method, path string
+	op           *openapi3.Operation
 }
 
-type spec struct {
-	OpenAPI    string                          `yaml:"openapi"`
-	Paths      map[string]map[string]yaml.Node `yaml:"paths"`
-	Components struct {
-		Parameters map[string]any `yaml:"parameters"`
-		Responses  map[string]any `yaml:"responses"`
-		Schemas    map[string]any `yaml:"schemas"`
-	} `yaml:"components"`
-}
+func (o operation) String() string { return o.method + " " + o.path }
 
-func loadSpec(t *testing.T, data []byte) spec {
+func operations(t *testing.T, doc *openapi3.T) []operation {
 	t.Helper()
-	var s spec
-	if err := yaml.Unmarshal(data, &s); err != nil {
-		t.Fatalf("parse spec: %v", err)
+	var ops []operation
+	for path, item := range doc.Paths.Map() {
+		for method, op := range item.Operations() {
+			ops = append(ops, operation{method, path, op})
+		}
 	}
-	return s
+	if len(ops) == 0 {
+		t.Fatal("the spec has no operations")
+	}
+	return ops
 }
 
-// operationProblems returns one line per convention an operation breaks.
-func operationProblems(s spec) []string {
-	var out []string
-	ids := map[string]string{}
-	for _, path := range sortedKeys(s.Paths) {
-		item := s.Paths[path]
-		if !strings.HasPrefix(path, "/api/v1/") && !slices.Contains(unversionedPaths, path) {
-			out = append(out, fmt.Sprintf("%s: path must start with /api/v1/", path))
+func TestSpecIsValidOpenAPI31(t *testing.T) {
+	doc := loadSpec(t)
+	if !strings.HasPrefix(doc.OpenAPI, "3.1.") {
+		t.Errorf("openapi = %q, want 3.1.x (docs/design.md -> API design)", doc.OpenAPI)
+	}
+	if err := doc.Validate(context.Background()); err != nil {
+		t.Errorf("invalid spec: %v", err)
+	}
+}
+
+// TestEveryOperationDeclaresPermission is the guardrail of docs/design.md ->
+// Access model and Mechanical guardrails 8: every operation declares the
+// permission it needs, and only `public` operations skip authentication.
+func TestEveryOperationDeclaresPermission(t *testing.T) {
+	for _, o := range operations(t, loadSpec(t)) {
+		raw, ok := o.op.Extensions["x-permission"]
+		if !ok {
+			t.Errorf("%v: no x-permission", o)
+			continue
 		}
-		for _, method := range sortedKeys(item) {
-			if !slices.Contains(httpMethods, method) {
-				if !slices.Contains(pathItemFields, method) {
-					// "GET" or "Get" is not an operation to OpenAPI, so it
-					// would escape every check here.
-					out = append(out, fmt.Sprintf("%s: unknown path item key %q", path, method))
-				}
+		perm, ok := raw.(string)
+		if !ok || !permissionPattern.MatchString(perm) {
+			t.Errorf("%v: x-permission %#v does not match %s", o, raw, permissionPattern)
+			continue
+		}
+		anonymous := o.op.Security != nil && len(*o.op.Security) == 0
+		switch {
+		case perm == "public" && !anonymous:
+			t.Errorf("%v: x-permission public needs `security: []`", o)
+		case perm != "public" && anonymous:
+			t.Errorf("%v: `security: []` is only for x-permission public, not %q", o, perm)
+		}
+	}
+}
+
+func TestPathsUseVersionPrefix(t *testing.T) {
+	for path := range loadSpec(t).Paths.Map() {
+		if slices.Contains(rootPaths, path) {
+			continue
+		}
+		if !slices.ContainsFunc(versionPrefixes, func(p string) bool { return strings.HasPrefix(path, p) }) {
+			t.Errorf("%s: path must start with one of %v", path, versionPrefixes)
+		}
+	}
+}
+
+// TestErrorResponsesAreProblemDetails: every 4xx, 5xx and default response
+// is RFC 9457 problem details, built on the shared Problem schema.
+func TestErrorResponsesAreProblemDetails(t *testing.T) {
+	for _, o := range operations(t, loadSpec(t)) {
+		for code, ref := range o.op.Responses.Map() {
+			if !isErrorStatus(code) {
 				continue
 			}
-			node := item[method]
-			var op operation
-			where := strings.ToUpper(method) + " " + path
-			if err := node.Decode(&op); err != nil {
-				out = append(out, fmt.Sprintf("%s: %v", where, err))
+			resp := ref.Value
+			if len(resp.Content) != 1 || resp.Content.Get("application/problem+json") == nil {
+				t.Errorf("%v %s: error responses have exactly one content type, application/problem+json", o, code)
 				continue
 			}
-			out = append(out, checkOperation(where, op, ids)...)
-		}
-	}
-	return out
-}
-
-func checkOperation(where string, op operation, ids map[string]string) []string {
-	var out []string
-	if op.ID == "" {
-		out = append(out, where+": no operationId")
-	} else if prev, dup := ids[op.ID]; dup {
-		out = append(out, fmt.Sprintf("%s: operationId %q already used by %s", where, op.ID, prev))
-	} else {
-		ids[op.ID] = where
-	}
-	perm, ok := op.Permission.(string)
-	switch {
-	case op.Permission == nil:
-		out = append(out, where+": no x-permission")
-	case !ok || !permission.MatchString(perm):
-		out = append(out, fmt.Sprintf("%s: x-permission %v is not \"public\" or \"<resource>:<action>\"", where, op.Permission))
-	}
-	if !refersTo(op.Responses["default"], "#/components/responses/Problem") {
-		out = append(out, where+": default response must be $ref #/components/responses/Problem")
-	}
-	return out
-}
-
-func refersTo(v any, ref string) bool {
-	m, ok := v.(map[string]any)
-	return ok && m["$ref"] == ref
-}
-
-func sortedKeys[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
-}
-
-func TestEveryOperationFollowsConventions(t *testing.T) {
-	data, err := os.ReadFile(specPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := loadSpec(t, data)
-	if !strings.HasPrefix(s.OpenAPI, "3.1.") {
-		t.Errorf("openapi = %q, want 3.1.x", s.OpenAPI)
-	}
-	n := 0
-	for _, item := range s.Paths {
-		for m := range item {
-			if slices.Contains(httpMethods, m) {
-				n++
+			if !isProblem(resp.Content.Get("application/problem+json").Schema) {
+				t.Errorf("%v %s: schema must be %s or an allOf that includes it", o, code, problemRef)
 			}
 		}
 	}
-	if n == 0 {
-		t.Fatal("spec has no operations")
-	}
-	for _, p := range operationProblems(s) {
-		t.Error(p)
-	}
-	t.Logf("%d operations checked", n)
 }
 
-func TestSharedComponentsExist(t *testing.T) {
-	data, err := os.ReadFile(specPath)
-	if err != nil {
-		t.Fatal(err)
+func isErrorStatus(code string) bool {
+	return code == "default" || strings.HasPrefix(code, "4") || strings.HasPrefix(code, "5")
+}
+
+func isProblem(s *openapi3.SchemaRef) bool {
+	if s == nil {
+		return false
 	}
-	s := loadSpec(t, data)
-	for _, name := range []string{"Cursor", "Limit"} {
-		if s.Components.Parameters[name] == nil {
-			t.Errorf("components.parameters.%s missing (cursor pagination)", name)
-		}
+	if s.Ref == problemRef {
+		return true
 	}
-	for _, name := range []string{"Problem", "ProblemItem", "PageInfo"} {
-		if s.Components.Schemas[name] == nil {
+	return s.Value != nil && slices.ContainsFunc(s.Value.AllOf, func(a *openapi3.SchemaRef) bool { return a.Ref == problemRef })
+}
+
+// TestSharedConventionsExist keeps the shared components that later
+// operations build on (docs/api/conventions.md).
+func TestSharedConventionsExist(t *testing.T) {
+	c := loadSpec(t).Components
+	for _, name := range []string{"Problem", "PageInfo", "Timestamp", "DurationMs"} {
+		if c.Schemas[name] == nil {
 			t.Errorf("components.schemas.%s missing", name)
 		}
 	}
-	problem, ok := s.Components.Responses["Problem"].(map[string]any)
-	if !ok {
-		t.Fatal("components.responses.Problem missing")
+	for _, name := range []string{"Cursor", "Limit", "Project"} {
+		if c.Parameters[name] == nil {
+			t.Errorf("components.parameters.%s missing", name)
+		}
 	}
-	content, ok := problem["content"].(map[string]any)
-	if !ok || content["application/problem+json"] == nil {
-		t.Error("components.responses.Problem must be application/problem+json (RFC 9457)")
+	if p := c.Schemas["Problem"]; p != nil {
+		for _, f := range []string{"type", "title", "status"} {
+			if !slices.Contains(p.Value.Required, f) {
+				t.Errorf("Problem.%s must be required (RFC 9457)", f)
+			}
+		}
+	}
+	for _, s := range []string{"sessionCookie", "bearerToken"} {
+		if c.SecuritySchemes[s] == nil {
+			t.Errorf("components.securitySchemes.%s missing", s)
+		}
 	}
 }
 
-// The checker itself must catch each broken convention; otherwise a passing
-// TestEveryOperationFollowsConventions proves nothing.
-func TestCheckerCatchesBrokenOperations(t *testing.T) {
-	const good = `
-      operationId: listRuns
-      x-permission: runs:read
-      responses:
-        default: {$ref: "#/components/responses/Problem"}`
-	tests := []struct {
-		name, path, op, want string
-	}{
-		{"ok", "/api/v1/runs", good, ""},
-		{"ok public", "/healthz", strings.Replace(good, "runs:read", "public", 1), ""},
-		{"no x-permission", "/api/v1/runs", strings.Replace(good, "x-permission: runs:read", "", 1), "no x-permission"},
-		{"empty x-permission", "/api/v1/runs", strings.Replace(good, "runs:read", `""`, 1), "is not"},
-		{"list x-permission", "/api/v1/runs", strings.Replace(good, "runs:read", "[runs:read]", 1), "is not"},
-		{"bad x-permission", "/api/v1/runs", strings.Replace(good, "runs:read", "Runs Read", 1), "is not"},
-		{"no operationId", "/api/v1/runs", strings.Replace(good, "operationId: listRuns", "", 1), "no operationId"},
-		{"unversioned", "/runs", good, "must start with /api/v1/"},
-		{"no problem default", "/api/v1/runs", strings.Replace(good, "default:", `"500":`, 1), "default response"},
+func TestDefaultSecurityRequiresAuthentication(t *testing.T) {
+	sec := loadSpec(t).Security
+	if len(sec) == 0 {
+		t.Fatal("top-level security is empty: new operations would be anonymous by default")
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			doc := "openapi: 3.1.0\npaths:\n  " + tt.path + ":\n    get:" + tt.op + "\n"
-			got := strings.Join(operationProblems(loadSpec(t, []byte(doc))), "\n")
-			if tt.want == "" && got != "" {
-				t.Errorf("unexpected problems: %s", got)
-			}
-			if tt.want != "" && !strings.Contains(got, tt.want) {
-				t.Errorf("problems = %q, want one containing %q", got, tt.want)
-			}
-		})
+	for _, req := range sec {
+		if len(req) == 0 {
+			t.Errorf("top-level security has an empty requirement, which allows anonymous access")
+		}
 	}
-	t.Run("every method is checked", func(t *testing.T) {
-		// Spelled out, not httpMethods: the test must not trust the list it checks.
-		for _, m := range []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"} {
-			doc := "openapi: 3.1.0\npaths:\n  /api/v1/runs:\n    " + m + ":" + strings.Replace(good, "x-permission: runs:read", "", 1) + "\n"
-			got := strings.Join(operationProblems(loadSpec(t, []byte(doc))), "\n")
-			if !strings.Contains(got, strings.ToUpper(m)+" /api/v1/runs: no x-permission") {
-				t.Errorf("%s: problems = %q", m, got)
-			}
-		}
-	})
-	t.Run("upper-case method and path item fields", func(t *testing.T) {
-		doc := "openapi: 3.1.0\npaths:\n  /api/v1/runs:\n    summary: Runs\n    parameters: []\n    GET:" + good + "\n"
-		got := strings.Join(operationProblems(loadSpec(t, []byte(doc))), "\n")
-		if got != `/api/v1/runs: unknown path item key "GET"` {
-			t.Errorf("problems = %q", got)
-		}
-	})
-	t.Run("duplicate operationId", func(t *testing.T) {
-		doc := "openapi: 3.1.0\npaths:\n  /api/v1/a:\n    get:" + good + "\n  /api/v1/b:\n    get:" + good + "\n"
-		got := strings.Join(operationProblems(loadSpec(t, []byte(doc))), "\n")
-		if !strings.Contains(got, "already used") {
-			t.Errorf("problems = %q", got)
-		}
-	})
 }

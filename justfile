@@ -11,24 +11,12 @@ default:
     @just --list
 
 # Run every verification step. Must stay green on main.
-check: harness gen-check fmt-check build vet lint lint-canaries arch arch-canaries test
+check: harness web-deps gen-check fmt-check build vet lint lint-canaries arch arch-canaries test web-check
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
     python3 scripts/check_harness.py
     python3 -m unittest discover -s scripts -p 'test_*.py' -q
-
-# Regenerate code from its contracts: the Go server interfaces from
-# api/openapi.yaml (config internal/api/gen/oapi-codegen.yaml). oapi-codegen
-# is pinned by the `tool` line in go.mod. Never edit generated files by hand.
-gen:
-    go tool oapi-codegen -config internal/api/gen/oapi-codegen.yaml api/openapi.yaml
-
-# Fail if generated files differ from what `just gen` writes, or if a file
-# claims the generated header but no generator writes it. Runs the generators
-# on a temporary copy of the tree; the tree itself is not touched.
-gen-check:
-    python3 scripts/gen_check.py
 
 # Fail if any Go file is not gofmt-formatted.
 fmt-check:
@@ -54,6 +42,23 @@ _go-files:
     set -euo pipefail
     git ls-files -z --cached --others --exclude-standard -- '*.go' |
       while IFS= read -r -d '' f; do if [ -f "$f" ]; then printf '%s\0' "$f"; fi; done
+
+# Regenerate code from its contract, api/openapi.yaml: the Go server stubs in
+# internal/api/gen (config: api/oapi-codegen.yaml) and the TypeScript types
+# of the web client in web/src/api/gen (openapi-typescript; needs
+# `just web-deps`). Output directories are cleared first, so they hold
+# generated files only. Commit the result.
+gen:
+    rm -rf internal/api/gen web/src/api/gen
+    mkdir -p internal/api/gen web/src/api/gen
+    go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
+    cd web && node_modules/.bin/openapi-typescript ../api/openapi.yaml --output src/api/gen/schema.gen.ts
+
+# Fail if generated code differs from what `just gen` writes (hand edits,
+# or a contract change without regenerating). Runs `just gen` on a
+# temporary copy of the project; never modifies the project.
+gen-check:
+    python3 scripts/gen_check.py
 
 # Compile everything; -o /dev/null so no binary lands in the repo.
 build:
@@ -115,7 +120,52 @@ arch-canaries:
 test:
     go test ./...
 
-# Build the binary into bin/ with the version stamped.
+# Install the web dependencies (npm ci) unless web/node_modules already
+# matches web/package-lock.json and the pinned Node version.
+web-deps:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    stamp=web/node_modules/.gumption-deps
+    want="$(cat web/package.json web/package-lock.json | sha256sum | cut -c1-16) node $(node --version)"
+    if [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+      (cd web && npm ci --no-audit --no-fund)
+      echo "$want" > "$stamp"
+    fi
+
+# Every web check: types, lint (ESLint and dependency-cruiser), the lint
+# canaries, unit tests, and the production build.
+web-check: web-typecheck web-lint web-lint-canaries web-test web-build
+
+# TypeScript strict, noUncheckedIndexedAccess (web/tsconfig.*.json).
+web-typecheck: web-deps
+    cd web && npm run --silent typecheck
+
+# ESLint (no `any`, no non-null assertions, no network outside src/api, no
+# inline disables) and dependency-cruiser (features do not import each other;
+# only src/api reaches the network).
+web-lint: web-deps
+    cd web && npm run --silent lint
+
+# Prove each web lint rule still fires, on throwaway copies of web/.
+web-lint-canaries: web-deps
+    cd web && npm run --silent lint-canaries
+
+web-test: web-deps
+    cd web && npm run --silent test
+
+# Build the SPA into web/dist, which the binary embeds (web/embed.go).
+web-build: web-deps
+    cd web && npm run --silent build
+
+# Smoke test in a real browser: build the SPA and the binary, start
+# `gumption serve`, load the UI with Playwright and save a screenshot under
+# web/test-results/. Needs Chromium (`npx playwright install chromium`, or
+# PLAYWRIGHT_CHROMIUM_EXECUTABLE pointing at one).
+e2e: web-build build-bin
+    cd web && npm run --silent e2e
+
+# Build the binary into bin/ with the version stamped. Run `just web-build`
+# first to embed the web UI; without it the UI paths answer 503.
 build-bin:
     go build -ldflags "-X main.version={{version}}" -o bin/gumption ./cmd/gumption
 

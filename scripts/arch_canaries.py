@@ -45,7 +45,9 @@ VENDOR_IMPORT = "example.org/thirdparty/lib"
 # is an architecture change: it needs an ADR and the owner's review.
 API_SERVICE_PORTS = ("ingest", "query", "identity", "alerting", "notify", "probes")
 
-# Rows of the table that are not Go modules under internal/.
+# Rows of the table that are not Go modules under internal/. The `web` row is
+# the SPA; its one Go package, web/ (embeds and serves the build), is
+# checked with WEB_PKG below.
 NON_GO_ROWS = ("web",)
 
 ROW = re.compile(r"^\|\s*`(?P<name>[a-z]+)`\s*\|(?P<owns>[^|]*)\|(?P<may>[^|]*)\|\s*$")
@@ -82,8 +84,6 @@ def parse_design(text: str) -> Rules:
         if name == "api":
             if "service ports only" not in may:
                 raise ValueError(f"docs/design.md: api cell changed ({may!r}); update API_SERVICE_PORTS")
-            # Modules the cell names (platform and domain, D-011), then the
-            # service ports it describes without naming them.
             named = tuple(re.findall(r"`([a-z]+)`", may))
             unknown = [n for n in named if n not in names or n in API_SERVICE_PORTS]
             if unknown:
@@ -114,6 +114,12 @@ def impl_pkg(m: str) -> str:
 
 TOOLS_FILE = "/tools/extra/extra.go"
 
+# web/ (component `web`) may import only the standard library and itself;
+# only cmd/ may import it.
+WEB_PKG = f"{MODULE_PATH}/web"
+WEB_FILE = "/web/web.go"
+WEB_TEST_FILE = "/web/web_ext_test.go"
+
 
 # Packages of each module in the matrix: the port (root), an implementation
 # one level down and one nested two levels down.
@@ -137,9 +143,11 @@ def matrix_imports(rules: Rules) -> dict[str, list[str]]:
         for sub in SUBPACKAGES:
             pkg = f"{MODULE_PATH}/internal/{m}{sub}"
             name = (sub or "/" + m).rsplit("/", 1)[1]
-            files[f"/internal/{m}{sub}/{name}.go"] = [p for p in every if p != pkg] + [VENDOR_IMPORT]
-            files[f"/internal/{m}{sub}/{name}_ext_test.go"] = every + [VENDOR_IMPORT]
-    files["/cmd/gumption/main.go"] = every + [VENDOR_IMPORT]
+            files[f"/internal/{m}{sub}/{name}.go"] = [p for p in every if p != pkg] + [WEB_PKG, VENDOR_IMPORT]
+            files[f"/internal/{m}{sub}/{name}_ext_test.go"] = every + [WEB_PKG, VENDOR_IMPORT]
+    files["/cmd/gumption/main.go"] = every + [WEB_PKG, VENDOR_IMPORT]
+    files[WEB_FILE] = every + [VENDOR_IMPORT]
+    files[WEB_TEST_FILE] = every + [WEB_PKG, VENDOR_IMPORT]
     # Lint rules (tools/) may import only the ruleguard DSL.
     files[TOOLS_FILE] = [port_pkg(rules.modules[0]), impl_pkg(rules.modules[-1]), VENDOR_IMPORT]
     return files
@@ -155,6 +163,9 @@ def expected_violations(rules: Rules) -> set[tuple[str, str]]:
     out: set[tuple[str, str]] = set()
     for path, imports in matrix_imports(rules).items():
         if path.startswith("/cmd/"):
+            continue
+        if path in (WEB_FILE, WEB_TEST_FILE):
+            out |= {(path, imp) for imp in imports if imp != WEB_PKG}
             continue
         if path == TOOLS_FILE:
             out |= {(path, imp) for imp in imports}
@@ -197,7 +208,8 @@ def config_problems(config: str) -> list[str]:
     return problems
 
 
-UNMAPPED = ("/internal/newmodule/x.go", "/plugins/notifier/example/x.go", "/cmd/other/main.go")
+UNMAPPED = ("/internal/newmodule/x.go", "/plugins/notifier/example/x.go", "/cmd/other/main.go",
+            "/web/zzsub/x.go")
 
 
 def go_source(path: str, imports: list[str]) -> str:
@@ -275,7 +287,8 @@ def compare(rules: Rules, payload: dict) -> list[str]:
 # import of `internal/domain` there is forbidden. In the deep-scan case the
 # notify implementation (which may not depend on query) receives a query type
 # through an interface; only deep scan sees that, and only when it loads the
-# `prod` files.
+# `prod` files. The two npm cases: Go files under node_modules are not the
+# project's and are left out, but no project file may import them.
 CANARY_PKG = "internal/platform/zzcanary"
 CONSTRAINT_CASES: tuple[tuple[str, dict[str, str], int, tuple[str, ...]], ...] = (
     ("tag only, allowed imports",
@@ -310,6 +323,14 @@ CONSTRAINT_CASES: tuple[tuple[str, dict[str, str], int, tuple[str, ...]], ...] =
                                        'var _ = notify.Send(query.Thing{})\n'},
      1, (re.escape("query-impl -\\-> notify-impl not allowed"),
          re.escape("go-arch-lint failed (exit 1) under GOOS=") + r"\S+ GOARCH=\S+ CGO_ENABLED=\d tags=prod")),
+    ("Go file in an npm package",
+     {"web/node_modules/zzpkg/golang/z.go": 'package golang\n\nimport "strings"\n\nvar _ = strings.ToUpper\n'},
+     0, (r"arch: ok",)),
+    ("project file imports an npm package's Go code",
+     {"web/node_modules/zzpkg/golang/z.go": "package golang\n\n// X is imported.\nconst X = 1\n",
+      "cmd/gumption/zzcanary_npm.go": f'package main\n\nimport "{MODULE_PATH}/web/node_modules/zzpkg/golang"\n\n'
+                                      'var _ = golang.X\n'},
+     1, (re.escape(f"Component cmd shouldn't depend on {MODULE_PATH}/web/node_modules/zzpkg/golang in "),)),
     ("no configuration loads it",
      {f"{CANARY_PKG}/c.go": "//go:build linux && windows\n\npackage zzcanary\n"},
      1, (re.escape(f"cannot deep-scan {CANARY_PKG}/c.go"),)),

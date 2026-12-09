@@ -1,26 +1,25 @@
 // Package api is the public interface (port) of the api module. It owns:
 // Handlers generated from OpenAPI; thin mapping to services.
 //
-// The HTTP contract is api/openapi.yaml (human-owned). `just gen` generates
-// the server interfaces into internal/api/gen; internal/api/httpapi
-// implements them and builds the http.Handler that cmd/gumption mounts.
-// Implementations live in subpackages of internal/api/, which only this
-// module and cmd/gumption may import (docs/adr/0002-module-ports-and-
-// implementations.md). Read AGENTS.md in this directory before changing the
-// module.
+// The HTTP handler that cmd/gumption mounts is built by internal/api/server
+// from the stubs that `just gen` generates into internal/api/gen from
+// api/openapi.yaml (human-owned). Implementations live in subpackages of
+// internal/api/, which only this module and cmd/gumption may import
+// (docs/adr/0002-module-ports-and-implementations.md). Read AGENTS.md in this
+// directory before changing the module.
 package api
 
 import "context"
 
-// ReadinessCheck reports whether one dependency of the process can serve
-// requests. GET /readyz runs every registered check and answers 503 naming
-// the ones that fail. Modules that own a dependency (eventstore, metastore)
-// provide their check; cmd/gumption passes them to the handler.
+// ReadinessCheck reports whether one dependency the server needs (a database,
+// a store) is usable. GET /readyz runs every registered check and answers 503
+// if any fails. Other modules provide checks; cmd/gumption registers them.
 type ReadinessCheck interface {
-	// Name identifies the dependency in a failed readiness response, for
-	// example "clickhouse". It must be stable and must not contain secrets.
+	// Name identifies the dependency in the /readyz response, for example
+	// "postgres". It must be stable and unique among the registered checks.
 	Name() string
-	// Ready returns nil when the dependency answers. It must return promptly
-	// once ctx is done.
-	Ready(ctx context.Context) error
+	// Check returns nil when the dependency is usable. It must honour ctx's
+	// deadline. The error text is shown in the /readyz response, so it must
+	// not contain secrets.
+	Check(ctx context.Context) error
 }

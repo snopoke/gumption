@@ -48,7 +48,7 @@ Template:
 
 ## Open
 
-No open decisions.
+_None._
 
 ## Decided
 
@@ -67,4 +67,4 @@ need the reasoning.
 - **D-008** Accounts: GHCR, PyPI/npm trusted publishing, keyless cosign; no long-lived tokens; owner adds trusted-publisher config when the release workflow exists (m4-008). [#8](https://github.com/snopoke/gumption/issues/8)
 - **D-009** Agent scheduling: the owner starts sessions manually for now; agents must not set up scheduling. [#9](https://github.com/snopoke/gumption/issues/9)
 - **D-010** Branch protection: on; CODEOWNERS review and CI enforced on `main`. [#10](https://github.com/snopoke/gumption/issues/10)
-- **D-011** Shared modules: C. Every module may import the `platform` port and every module except `platform` the `domain` port; design table, `.go-arch-lint.yml` and arch canary updated. [#22](https://github.com/snopoke/gumption/issues/22)
+- **D-011** Module imports: C. Every module may import the `platform` port, and every module but `platform` the `domain` port; design table, `.go-arch-lint.yml` and arch canaries updated. [#22](https://github.com/snopoke/gumption/issues/22)

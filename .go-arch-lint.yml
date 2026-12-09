@@ -3,6 +3,9 @@
 # (part of `just check`). scripts/arch_canaries.py checks that this file
 # allows exactly what the design table allows, no more and no less.
 #
+# Every module may import the `platform` port, and every module but platform
+# the `domain` port (DECISIONS.md D-011).
+#
 # Each module has two components:
 #   <m>       internal/<m>      the port (port.go and its package)
 #   <m>-impl  internal/<m>/**   implementations: adapters, plugins, generated code
@@ -12,8 +15,6 @@
 # same ports; go-arch-lint does not allow a component to import itself unless
 # it is listed. Nothing imports another module's
 # implementation; only cmd/gumption wires implementations together.
-# platform may be imported by every module and domain by every module except
-# platform (DECISIONS.md D-011); the design table names both in each cell.
 # Third-party modules: never in platform or domain (ports or
 # implementations); allowed everywhere else.
 #
@@ -70,6 +71,11 @@ components:
   cmd: { in: cmd/gumption/** }
   # Lint rules (build tag ruleguard), loaded by golangci-lint, never built.
   lint-rules: { in: tools/** }
+  # The `web` row of the design table: web/embed.go embeds the built SPA
+  # (go:embed) and serves it. Only the root package: another Go package under
+  # web/ needs its own entry. (Go files in web/node_modules are npm code;
+  # scripts/arch.py checks a copy without them.)
+  web: { in: web }
 
 deps:
   # platform: stdlib only
@@ -171,7 +177,12 @@ deps:
       - probes-impl
       - api
       - api-impl
+      - web
     anyVendorDeps: true
+  # web: stdlib only; it serves files, and the SPA reaches the server over
+  # HTTP through the public API. Itself, for an external test package.
+  web:
+    mayDependOn: [web]
   lint-rules:
     canUse: [ruleguard-dsl]
     # Deep scan type-checks packages, and the ruleguard build tag hides

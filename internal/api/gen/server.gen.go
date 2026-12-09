@@ -29,6 +29,31 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for ReadinessStatus.
+const (
+	Ready ReadinessStatus = "ready"
+)
+
+// Valid indicates whether the value is a known member of the ReadinessStatus enum.
+func (e ReadinessStatus) Valid() bool {
+	switch e {
+	case Ready:
+		return true
+	default:
+		return false
+	}
+}
+
+// CheckResult The outcome of one readiness check.
+type CheckResult struct {
+	// Detail Why the check failed. Absent when it passed.
+	Detail *string `json:"detail,omitempty"`
+
+	// Name The dependency checked, for example `postgres`.
+	Name string `json:"name"`
+	Ok   bool   `json:"ok"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -37,55 +62,59 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
-// PageInfo Pagination fields of every list response, which adds an `items`
-// array alongside them.
-type PageInfo struct {
-	// NextCursor Cursor of the next page; null on the last page.
-	NextCursor *string `json:"next_cursor"`
-}
-
-// Problem RFC 9457 problem details.
+// Problem An error, as RFC 9457 problem details. Members other than these may be added per problem type.
 type Problem struct {
 	// Detail Explanation specific to this occurrence.
 	Detail *string `json:"detail,omitempty"`
 
-	// Errors Per-field or per-check failures, when there is more than one cause.
-	Errors *[]ProblemItem `json:"errors,omitempty"`
-
-	// Instance URI reference identifying this occurrence.
+	// Instance URI identifying this occurrence.
 	Instance *string `json:"instance,omitempty"`
 
-	// Status The HTTP status code of this response.
+	// Status The HTTP status code.
 	Status int32 `json:"status"`
 
 	// Title Short summary of the problem type; the same for every occurrence.
 	Title string `json:"title"`
 
-	// Type URI reference naming the problem type; "about:blank" when the
-	// HTTP status says it all.
+	// Type URI identifying the problem type; `about:blank` when it has no more meaning than the status.
 	Type string `json:"type"`
 }
 
-// ProblemItem defines model for ProblemItem.
-type ProblemItem struct {
-	Detail string `json:"detail"`
-
-	// Pointer JSON Pointer (RFC 6901) into the request body, or the name of a parameter or check.
-	Pointer *string `json:"pointer,omitempty"`
+// Readiness defines model for Readiness.
+type Readiness struct {
+	Checks []CheckResult   `json:"checks"`
+	Status ReadinessStatus `json:"status"`
 }
 
-// Cursor defines model for Cursor.
-type Cursor = string
+// ReadinessStatus defines model for Readiness.Status.
+type ReadinessStatus string
 
-// Limit defines model for Limit.
-type Limit = int32
+// ReadinessProblem A Problem with the result of every readiness check.
+type ReadinessProblem struct {
+	Checks []CheckResult `json:"checks"`
+
+	// Detail Explanation specific to this occurrence.
+	Detail *string `json:"detail,omitempty"`
+
+	// Instance URI identifying this occurrence.
+	Instance *string `json:"instance,omitempty"`
+
+	// Status The HTTP status code.
+	Status int32 `json:"status"`
+
+	// Title Short summary of the problem type; the same for every occurrence.
+	Title string `json:"title"`
+
+	// Type URI identifying the problem type; `about:blank` when it has no more meaning than the status.
+	Type string `json:"type"`
+}
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// GetHealthz Liveness
+	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
-	// GetReadyz Readiness
+	// GetReadyz Readiness probe
 	// (GET /readyz)
 	GetReadyz(w http.ResponseWriter, r *http.Request)
 }
@@ -253,8 +282,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	return m
 }
 
-type ProblemApplicationProblemPlusJSONResponse Problem
-
 type GetHealthzRequestObject struct {
 }
 
@@ -276,23 +303,6 @@ func (response GetHealthz200JSONResponse) VisitGetHealthzResponse(w http.Respons
 	return err
 }
 
-type GetHealthzdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response GetHealthzdefaultApplicationProblemPlusJSONResponse) VisitGetHealthzResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 type GetReadyzRequestObject struct {
 }
 
@@ -300,7 +310,7 @@ type GetReadyzResponseObject interface {
 	VisitGetReadyzResponse(w http.ResponseWriter) error
 }
 
-type GetReadyz200JSONResponse Health
+type GetReadyz200JSONResponse Readiness
 
 func (response GetReadyz200JSONResponse) VisitGetReadyzResponse(w http.ResponseWriter) error {
 
@@ -314,14 +324,12 @@ func (response GetReadyz200JSONResponse) VisitGetReadyzResponse(w http.ResponseW
 	return err
 }
 
-type GetReadyz503ApplicationProblemPlusJSONResponse struct {
-	ProblemApplicationProblemPlusJSONResponse
-}
+type GetReadyz503ApplicationProblemPlusJSONResponse ReadinessProblem
 
 func (response GetReadyz503ApplicationProblemPlusJSONResponse) VisitGetReadyzResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
@@ -330,29 +338,12 @@ func (response GetReadyz503ApplicationProblemPlusJSONResponse) VisitGetReadyzRes
 	return err
 }
 
-type GetReadyzdefaultApplicationProblemPlusJSONResponse struct {
-	Body       Problem
-	StatusCode int
-}
-
-func (response GetReadyzdefaultApplicationProblemPlusJSONResponse) VisitGetReadyzResponse(w http.ResponseWriter) error {
-
-	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
-		return err
-	}
-	w.Header().Set("Content-Type", "application/problem+json")
-	w.WriteHeader(response.StatusCode)
-	_, err := buf.WriteTo(w)
-	return err
-}
-
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
-	// GetHealthz Liveness
+	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
-	// GetReadyz Readiness
+	// GetReadyz Readiness probe
 	// (GET /readyz)
 	GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error)
 }

@@ -2,16 +2,20 @@ module github.com/snopoke/gumption
 
 go 1.27.4
 
+// web/node_modules holds npm packages, and some ship Go files (flatted).
+// They are not part of this module: keep them out of ./... (go build,
+// vet, test, golangci-lint).
+ignore ./web/node_modules
+
 require (
+	github.com/getkin/kin-openapi v0.153.0
 	github.com/oapi-codegen/runtime v1.10.0
 	github.com/quasilyte/go-ruleguard/dsl v0.3.23
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
-	go.yaml.in/yaml/v3 v3.0.6
 )
 
 require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
-	github.com/getkin/kin-openapi v0.153.0 // indirect
 	github.com/go-openapi/jsonpointer v1.0.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/oapi-codegen/oapi-codegen/v2 v2.9.0 // indirect

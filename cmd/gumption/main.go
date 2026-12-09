@@ -1,18 +1,15 @@
 // Command gumption is the Gumption server and operator CLI.
 //
-// Subcommands are added by later features (serve, sim, config, ...); see
+// Subcommands are added by later features (sim, config, ...); see
 // feature_list.json. This file keeps main tiny so the logic stays testable in
 // run.
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
-	"os/signal"
 	"runtime/debug"
-	"syscall"
 )
 
 // version is the release version, stamped at build time with
@@ -25,24 +22,19 @@ Usage:
   gumption <command>
 
 Commands:
-  serve     run the server (gumption serve -h for flags)
+  serve     serve the API and web UI (flags: --listen ADDR, default :8080)
   version   print the version and exit
   help      show this help
 `
 
 func main() {
-	// SIGINT or SIGTERM cancels ctx; long-running commands then shut down
-	// gracefully.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
-	stop()
-	os.Exit(code)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 // run executes one CLI invocation and returns the process exit code.
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "serve" {
-		return serve(ctx, args[1:], stdout, stderr)
+		return runServe(args[1:], stderr)
 	}
 	out, text, code := dispatch(args, stdout, stderr)
 	if _, err := io.WriteString(out, text); err != nil {

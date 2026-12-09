@@ -1,118 +1,113 @@
 #!/usr/bin/env python3
-"""Fail if generated code is not exactly what `just gen` produces.
+"""Fail if committed generated code differs from what `just gen` writes.
 
-docs/design.md -> Mechanical guardrails 3: generated code is regenerated in CI
-and any difference fails the build. This script:
+docs/design.md -> Mechanical guardrails 3: generated code is never edited by
+hand; CI regenerates it and fails on any difference. This script copies the
+project as it is on disk (tracked and untracked files that git does not
+ignore, uncommitted edits included) to a temporary directory, runs `just gen`
+there, and compares every file under each generated directory, both ways:
 
-1. copies the working tree (tracked and untracked files, not ignored ones)
-   into a temporary directory, so the real tree is never touched;
-2. deletes, in the copy, every file that claims to be generated (a Go file
-   with the standard "// Code generated ... DO NOT EDIT." header before its
-   package clause, as scripts/check_nolint.py reads it);
-3. runs the generators there (`just gen`);
-4. compares the copy with the working tree, file by file.
+- stale:   the file in the repo differs from the regenerated one (hand-edited,
+           or the contract changed and `just gen` was not run);
+- missing: `just gen` writes a file the repo does not have;
+- extra:   the repo has a file in a generated directory that `just gen` does
+           not write (for example the output of a removed generator).
 
-Any difference fails, naming the file:
-  - changed: a generated file was edited by hand, or the generator input
-    (api/openapi.yaml, the generator config or version) changed without
-    regenerating;
-  - missing: the generators write a file the tree does not have;
-  - not produced by `just gen`: a file claims the generated header but no
-    generator writes it. golangci-lint skips files with that header, so a
-    hand-written file could otherwise escape lint by claiming it.
+The project itself is never modified. Generated directories hold generated
+files only; hand-written code goes elsewhere.
 
-Run by `just gen-check` (part of `just check`). Tests: scripts/test_gen_check.py.
+Run by `just gen-check` (part of `just check`). Fix a failure with
+`just gen` and commit the result.
 """
-
 from __future__ import annotations
 
-import argparse
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_nolint import is_generated  # noqa: E402
-
 ROOT = Path(__file__).resolve().parent.parent
+
+# Directories whose every file `just gen` writes. Add one with each generator.
+GENERATED_DIRS = ("internal/api/gen", "web/src/api/gen")
+
+# Installed dependencies a generator needs, linked into the copy (git ignores
+# them, so they are not copied): openapi-typescript runs from web/node_modules.
+LINKED_DIRS = ("web/node_modules",)
+
 GEN_CMD = ("just", "gen")
 
 
-def tree_files(root: Path) -> list[str]:
-    """Tracked and untracked (not ignored) files that exist, relative to root."""
+def project_files(root: Path) -> list[str]:
+    """Tracked and untracked, not ignored, existing files, relative to root."""
     out = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
         cwd=root, check=True, capture_output=True,
     ).stdout.decode()
-    return sorted(p for p in out.split("\0") if p and (root / p).is_file())
+    return sorted(f for f in out.split("\0") if f and (root / f).is_file())
 
 
-def claims_generated(path: Path) -> bool:
-    if path.suffix != ".go":
-        return False
-    try:
-        return is_generated(path.read_text(encoding="utf-8"))
-    except UnicodeDecodeError:
-        return False
+def copy_project(root: Path, dest: Path, linked: tuple[str, ...] = LINKED_DIRS) -> None:
+    for rel in project_files(root):
+        target = dest / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / rel, target)
+    for rel in linked:
+        if (root / rel).is_dir():
+            (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+            (dest / rel).symlink_to(root / rel, target_is_directory=True)
 
 
-def all_files(root: Path) -> set[str]:
-    return {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+def snapshot(directory: Path) -> dict[str, bytes]:
+    """Relative path -> content of every file under directory."""
+    if not directory.is_dir():
+        return {}
+    return {
+        p.relative_to(directory).as_posix(): p.read_bytes()
+        for p in sorted(directory.rglob("*")) if p.is_file()
+    }
 
 
-def compare(tree: Path, files: list[str], copy: Path, claimed: set[str]) -> list[str]:
-    """Problems found comparing the regenerated copy with the tree."""
+def compare(gen_dir: str, regenerated: dict[str, bytes], committed: dict[str, bytes]) -> list[str]:
     problems = []
-    regenerated = all_files(copy)
-    for rel in sorted(regenerated | set(files)):
-        in_tree, in_copy = rel in files, rel in regenerated
-        if in_tree and not in_copy:
-            if rel in claimed:
-                problems.append(f"{rel}: claims to be generated but `just gen` does not produce it")
-            else:
-                problems.append(f"{rel}: deleted by `just gen`")
-        elif in_copy and not in_tree:
-            problems.append(f"{rel}: missing; `just gen` produces it (run `just gen` and commit it)")
-        elif (tree / rel).read_bytes() != (copy / rel).read_bytes():
-            problems.append(f"{rel}: differs from `just gen` output (never edit generated files; "
-                            "change the input and run `just gen`)")
+    for rel in sorted(regenerated.keys() | committed.keys()):
+        path = f"{gen_dir}/{rel}"
+        if rel not in committed:
+            problems.append(f"missing: {path} (`just gen` writes it; the repo does not have it)")
+        elif rel not in regenerated:
+            problems.append(f"extra: {path} (in a generated directory, but `just gen` does not write it)")
+        elif regenerated[rel] != committed[rel]:
+            problems.append(f"stale: {path} (differs from what `just gen` writes; never edit generated code)")
     return problems
 
 
-def check(tree: Path, gen_cmd: tuple[str, ...]) -> list[str]:
-    files = tree_files(tree)
-    with tempfile.TemporaryDirectory(prefix="gumption-gen-check-") as tmp:
-        copy = Path(tmp) / "tree"
-        for rel in files:
-            dst = copy / rel
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(tree / rel, dst)
-        claimed = {rel for rel in files if claims_generated(copy / rel)}
-        for rel in claimed:
-            (copy / rel).unlink()
-        env = dict(os.environ, GIT_CEILING_DIRECTORIES=tmp)
-        result = subprocess.run(list(gen_cmd), cwd=copy, env=env, capture_output=True, text=True)
-        if result.returncode != 0:
-            return [f"`{' '.join(gen_cmd)}` failed ({result.returncode}):\n{result.stdout}{result.stderr}"]
-        return compare(tree, files, copy, claimed)
+def check(root: Path, gen_cmd: tuple[str, ...] = GEN_CMD,
+          gen_dirs: tuple[str, ...] = GENERATED_DIRS,
+          linked: tuple[str, ...] = LINKED_DIRS) -> list[str]:
+    with tempfile.TemporaryDirectory(prefix="gen-check-") as tmp:
+        copy = Path(tmp)
+        copy_project(root, copy, linked)
+        res = subprocess.run(list(gen_cmd), cwd=copy, capture_output=True, text=True)
+        if res.returncode != 0:
+            return [f"`{' '.join(gen_cmd)}` failed (exit {res.returncode}):\n{res.stdout}{res.stderr}"]
+        problems = []
+        for d in gen_dirs:
+            problems += compare(d, snapshot(copy / d), snapshot(root / d))
+        return problems
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--root", type=Path, default=ROOT, help="tree to check (default: this repository)")
-    parser.add_argument("gen", nargs="*", help="generator command (default: just gen)")
-    args = parser.parse_args(argv)
-    problems = check(args.root.resolve(), tuple(args.gen) or GEN_CMD)
-    for p in problems:
-        print(f"gen-check: {p}", file=sys.stderr)
+def main() -> int:
+    problems = check(ROOT)
     if problems:
+        print("gen-check: generated code is not what `just gen` writes:", file=sys.stderr)
+        for p in problems:
+            print(f"  {p}", file=sys.stderr)
+        print("Run `just gen` and commit the result.", file=sys.stderr)
         return 1
-    print("gen-check: ok (generated files match `just gen`)")
+    print(f"gen-check: ok ({', '.join(GENERATED_DIRS)} match `just gen`)")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(main())

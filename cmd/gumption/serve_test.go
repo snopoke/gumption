@@ -2,116 +2,144 @@ package main
 
 import (
 	"bytes"
-	"context"
+	"encoding/json"
 	"io"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
-// syncBuffer is a bytes.Buffer safe for one writer and one reader goroutine.
+// syncBuffer is a bytes.Buffer safe for the serving goroutine and the test.
 type syncBuffer struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu sync.Mutex
+	b  bytes.Buffer
 }
 
-func (b *syncBuffer) Write(p []byte) (int, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.Write(p)
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
 }
 
-func (b *syncBuffer) String() string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	return b.buf.String()
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
 }
 
-func TestServeAnswersHealthzAndShutsDown(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	var stdout, stderr syncBuffer
-	done := make(chan int, 1)
-	go func() { done <- run(ctx, []string{"serve", "--addr", "127.0.0.1:0"}, &stdout, &stderr) }()
-
-	addr := waitForAddr(t, &stdout, done)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil)
+func TestServeAnswersHealthz(t *testing.T) {
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	var stderr syncBuffer
+	done := make(chan int)
+	go func() { done <- serve(ln, &stderr) }()
+
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ln.Addr().String()+"/healthz", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	body, err := io.ReadAll(resp.Body)
-	if cerr := resp.Body.Close(); err == nil {
-		err = cerr
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(res.Body)
+	if cerr := res.Body.Close(); cerr != nil {
+		t.Fatal(cerr)
 	}
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != `{"status":"ok"}` {
-		t.Fatalf("GET /healthz = %d %s", resp.StatusCode, body)
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200", res.StatusCode)
+	}
+	var got struct{ Status string }
+	if err := json.Unmarshal(body, &got); err != nil || got.Status != "ok" {
+		t.Errorf("body = %s (%v)", body, err)
 	}
 
-	cancel()
-	select {
-	case code := <-done:
-		if code != 0 {
-			t.Fatalf("exit code = %d, stderr: %s", code, stderr.String())
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("serve did not stop after cancel")
+	if err := ln.Close(); err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(stderr.String(), `"msg":"stopped"`) {
-		t.Errorf("stderr = %s", stderr.String())
+	if code := <-done; code != 1 {
+		t.Errorf("exit code after the listener closed = %d, want 1", code)
+	}
+	out := stderr.String()
+	if !strings.Contains(out, "serving the API and web UI on http://"+ln.Addr().String()) {
+		t.Errorf("stderr = %q, want the listen address", out)
+	}
+	if !strings.Contains(out, net.ErrClosed.Error()) {
+		t.Errorf("stderr = %q, want the reason serving stopped", out)
 	}
 }
 
-func waitForAddr(t *testing.T, stdout *syncBuffer, done <-chan int) string {
-	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
-		if line, ok := strings.CutPrefix(stdout.String(), "listening on "); ok {
-			return strings.TrimSpace(line)
-		}
-		select {
-		case code := <-done:
-			t.Fatalf("serve exited early with %d", code)
-		case <-time.After(10 * time.Millisecond):
-		}
-	}
-	t.Fatal("serve never printed its address")
-	return ""
-}
-
-func TestServeArguments(t *testing.T) {
+func TestRunServeFlags(t *testing.T) {
 	tests := []struct {
 		name       string
 		args       []string
 		wantCode   int
 		wantStderr string
 	}{
-		{"help", []string{"-h"}, 0, "-addr"},
-		{"unknown flag", []string{"--nope"}, 2, "flag provided but not defined"},
-		{"extra argument", []string{"now"}, 2, `unexpected argument "now"`},
-		{"bad address", []string{"--addr", "127.0.0.1:99999"}, 1, "cannot listen"},
+		{"help", []string{"serve", "-h"}, 0, "-listen address"},
+		{"unknown flag", []string{"serve", "--nope"}, 2, "flag provided but not defined: -nope"},
+		{"extra argument", []string{"serve", "now"}, 2, `unexpected argument "now"`},
+		{"bad address", []string{"serve", "--listen", "not-an-address"}, 1, "gumption serve: listen tcp"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			code := run(t.Context(), append([]string{"serve"}, tt.args...), &stdout, &stderr)
-			if code != tt.wantCode {
+			if code := run(tt.args, &stdout, &stderr); code != tt.wantCode {
 				t.Errorf("exit code = %d, want %d", code, tt.wantCode)
-			}
-			if !strings.Contains(stderr.String(), tt.wantStderr) {
-				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
 			}
 			if stdout.Len() != 0 {
 				t.Errorf("stdout = %q, want empty", stdout.String())
 			}
+			if !strings.Contains(stderr.String(), tt.wantStderr) {
+				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
+			}
 		})
+	}
+}
+
+func TestHTTPServerHasTimeouts(t *testing.T) {
+	s := newHTTPServer(http.NotFoundHandler())
+	if s.ReadHeaderTimeout <= 0 || s.ReadTimeout <= 0 || s.IdleTimeout <= 0 {
+		t.Errorf("timeouts unset: %+v", s)
+	}
+}
+
+func TestRoutesSplitAPIFromUI(t *testing.T) {
+	named := func(name string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if _, err := io.WriteString(w, name); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	h := routes(named("api"), named("ui"))
+	tests := map[string]string{
+		"/api/v1/projects":  "api",
+		"/api/v2/anything":  "api",
+		"/api/":             "api",
+		"/ingest/v1/events": "api",
+		"/healthz":          "api",
+		"/readyz":           "api",
+		"/":                 "ui",
+		"/projects/acme":    "ui",
+		"/healthz/extra":    "ui",
+		"/apis":             "ui",
+		"/assets/index.js":  "ui",
+	}
+	for target, want := range tests {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if got := rec.Body.String(); got != want {
+			t.Errorf("GET %s went to %q, want %q", target, got, want)
+		}
 	}
 }
