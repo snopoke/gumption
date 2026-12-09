@@ -25,6 +25,7 @@ The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint, sqlc) is pin
 just check                    # every verification step (CI runs the same)
 just run version              # go run ./cmd/gumption version
 just run serve                # serve the API and web UI on :8080 (--listen ADDR to change)
+just run sim --duration=5s    # synthetic task events as NDJSON (docs/sim.md)
 just gen                      # regenerate code from api/openapi.yaml and SQL queries; commit it
 just db-up                    # start PostgreSQL and ClickHouse (compose.yaml)
 just migrate                  # apply the migrations in schema/

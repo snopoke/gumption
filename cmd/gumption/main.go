@@ -23,6 +23,7 @@ Usage:
 
 Commands:
   serve     serve the API and web UI (flags: --listen ADDR, default :8080)
+  sim       generate synthetic task events (gumption sim -h; docs/sim.md)
   migrate   apply the PostgreSQL and ClickHouse migrations
             (flags: --postgres DSN, --clickhouse DSN)
   version   print the version and exit
@@ -41,6 +42,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return runServe(args[1:], stderr)
 		case "migrate":
 			return runMigrate(args[1:], stdout, stderr)
+		case "sim":
+			return runSim(args[1:], stdout, stderr)
 		}
 	}
 	out, text, code := dispatch(args, stdout, stderr)
