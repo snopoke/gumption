@@ -2,6 +2,11 @@ module github.com/snopoke/gumption
 
 go 1.27.4
 
+// web/node_modules holds npm packages, and some ship Go files (flatted).
+// They are not part of this module: keep them out of ./... (go build,
+// vet, test, golangci-lint).
+ignore ./web/node_modules
+
 require (
 	github.com/getkin/kin-openapi v0.153.0
 	github.com/oapi-codegen/runtime v1.10.0
