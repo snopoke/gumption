@@ -18,7 +18,7 @@ and `cmd/gumption` may import (ADR 0002).
 - The wire contract and the validator ingest will call agree: `schema_agreement_test.go` checks `schema/event.v1.json` (via `github.com/santhosh-tekuri/jsonschema/v6`, date-time assertion on) and `domain.ParseEvent` on every fixture in `schema/fixtures/` and on about 24,000 single-field mutations of the small valid fixtures (`TestSchemaAndDomainAgreeOnHugeExponents` adds the ~1 MB numbers at the validator's exponent limit).
 
 ## Allowed imports
-Design cell: `domain`, `eventstore` port, `metastore` port.
+Design cell: `platform`, `domain`, `eventstore` port, `metastore` port.
 
 Enforced by `.go-arch-lint.yml` (components `ingest` and `ingest-impl`):
 - `internal/ingest` (the port) may import: `internal/platform`, `internal/domain`, `internal/eventstore`, `internal/metastore`; and itself, from an external test package (`ingest_test`).

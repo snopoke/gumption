@@ -20,7 +20,7 @@ No implementation exists yet, so no test proves these yet: the feature that
 implements one adds its test and names it here.
 
 ## Allowed imports
-Design cell: `domain`, `ingest` sink.
+Design cell: `platform`, `domain`, `ingest` sink.
 
 Enforced by `.go-arch-lint.yml` (components `probes` and `probes-impl`):
 - `internal/probes` (the port) may import: `internal/platform`, `internal/domain`, `internal/ingest`; and itself, from an external test package (`probes_test`).

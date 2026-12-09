@@ -20,7 +20,7 @@ No implementation exists yet, so no test proves these yet: the feature that
 implements one adds its test and names it here.
 
 ## Allowed imports
-Design cell: `domain`, `eventstore` port.
+Design cell: `platform`, `domain`, `eventstore` port.
 
 Enforced by `.go-arch-lint.yml` (components `query` and `query-impl`):
 - `internal/query` (the port) may import: `internal/platform`, `internal/domain`, `internal/eventstore`; and itself, from an external test package (`query_test`).
