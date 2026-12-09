@@ -367,9 +367,9 @@
         "Coverage floors per module (90% domain/query/alerting/identity, 70% elsewhere) are enforced and coverage may not drop versus main."
       ],
       "evidence": [
-        "PR #35 https://github.com/snopoke/gumption/pull/35; CI run 48375164465 on bd13666: check, integration, e2e, security, verify all green (https://github.com/snopoke/gumption/actions/runs/48375164465)",
+        "PR #35 https://github.com/snopoke/gumption/pull/35; CI run 48378366892 on 4b1aceb (after review fixes): check, integration, e2e, security, verify all green (https://github.com/snopoke/gumption/actions/runs/48378366892)",
         "Step 1: ci.yml job `check` runs ./init.sh (just check); job `integration` runs `just test-integration` (testcontainers PG 18 + ClickHouse 25.8 on the runner); job `e2e` runs `just e2e` with Chromium, artifact e2e-screenshots",
-        "Step 2: job `security` = `just security`: gitleaks git over full history + scripts/secrets_canary.py, `go tool govulncheck ./...`, `npm audit --audit-level=high`; all green in run 48375164465; local runs: no leaks, no vulns, 0 npm vulns",
+        "Step 2: job `security` = `just security`: gitleaks git over full history + scripts/secrets_canary.py (project gitleaks config; scripts/test_secrets_canary.py, 3 tests), `go tool govulncheck ./...`, `npm audit --audit-level=high`; green in run 48378366892",
         "Step 3: canary PR #36 (failing TestCanaryFails): check, integration, verify red, run 48375283357; canary PR #37 (untested CanaryUncovered): integration red at the coverage step, 'internal/api: 88.1% dropped from 96.3%', run 48375286640. Both closed unmerged",
         "Step 4: scripts/coverage.py (floors 90% domain/query/alerting/identity, 70% else; no per-module drop vs PR base measured in a worktree); scripts/test_coverage.py (19 tests, in `just harness`); `just coverage origin/main` locally: all floors met, none dropped"
       ],

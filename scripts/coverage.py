@@ -15,7 +15,8 @@ Two subcommands:
 
     coverage.py check PROFILE [--base-ref REF | --base-profile P --base-dir D]
         Fail if a module is under its floor. With a base, also fail if a
-        module's coverage, or the total, is lower than at the base. With
+        module's coverage is lower than at the base (the total is shown,
+        not compared). With
         --base-ref, the base is measured here: the commit is checked out into
         a temporary git worktree and `run` is executed there, so both sides
         are measured the same way (this script's rules and module map).

@@ -3,12 +3,12 @@
 ## Verified Now
 
 - What is currently working: m0-009 (CI pipeline) is built on PR #35 and its CI is green. CI has five jobs: `check` (`./init.sh`), `integration` (`just test-integration` + coverage gate), `e2e` (Playwright smoke + screenshots artifact), `security` (gitleaks, govulncheck, npm audit high+), and `verify` (required; passes only if all four pass). Docs: `docs/dev/ci.md`.
-- What verification actually ran: `just check` exit 0; `just coverage origin/main` (all floors met, none dropped); `just secrets`, `just vulncheck`, `just npm-audit` clean; CI run 48375164465 green; canary PRs #36 (failing test) and #37 (coverage drop) went red and are closed. Pointers in m0-009's `evidence`.
+- What verification actually ran: `just check` exit 0; `just coverage origin/main` (all floors met, none dropped); `just secrets`, `just vulncheck`, `just npm-audit` clean; `scripts/test_secrets_canary.py` (3 tests); CI run 48378366892 on 4b1aceb green on all five jobs (later commits change docs, bookkeeping and test output only); canary PRs #36 (failing test) and #37 (coverage drop) went red and are closed. Pointers in m0-009's `evidence`.
 
 ## Changed This Session
 
-- Code or behavior added: `.github/workflows/ci.yml`, `scripts/coverage.py` (+ tests), `scripts/secrets_canary.py`, `just` recipes `test-integration` (now writes `.coverage/integration.out`), `coverage [ref]`, `security`, `secrets`, `vulncheck`, `npm-audit`; govulncheck `tool` in `go.mod`; gitleaks in `mise.toml`; `.gitleaksignore`.
-- Infrastructure or harness changes: `.github/CODEOWNERS` gains `/.gitleaksignore`. Session 013 moved to `docs/progress/2026-12.md`.
+- Code or behavior added: `.github/workflows/ci.yml`, `scripts/coverage.py` (+ tests), `scripts/secrets_canary.py` (scans with the project's `.gitleaks.toml`/`.gitleaksignore`, so an allowlist-everything config turns it red; tests in `scripts/test_secrets_canary.py`), `just` recipes `test-integration` (now writes `.coverage/integration.out`), `coverage [ref]`, `security`, `secrets`, `vulncheck`, `npm-audit`; govulncheck `tool` in `go.mod`; gitleaks in `mise.toml`; `.gitleaksignore`.
+- Infrastructure or harness changes: `.github/CODEOWNERS` gains `/.gitleaksignore` and `/.gitleaks.toml`. Session 013 moved to `docs/progress/2026-12.md`.
 - Decisions: Session 018 entry of `claude-progress.md`. No new human question.
 
 ## Broken Or Unverified
@@ -24,6 +24,7 @@
 
 - If PR #35 is still open, it is waiting on the owner's merge (CODEOWNERS); its description has the reviewer verdict.
 - Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose dependencies pass. Features that depend on m0-009 must wait for #35 to merge.
+- Owner choice raised by the reviewer (optional): `scripts/coverage.py` (the floors) and `scripts/secrets_canary.py` are agent-editable; the owner may add them to CODEOWNERS.
 - What must not change: `docs/design.md`, the coverage floors, and the lint limits, unless the owner approves.
 
 ## Commands

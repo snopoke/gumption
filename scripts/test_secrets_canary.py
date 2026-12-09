@@ -21,7 +21,8 @@ class SecretsCanary(unittest.TestCase):
                 return secrets_canary.main(Path(tmp))
 
     def test_passes_with_the_project_config(self):
-        self.assertEqual(secrets_canary.main(), 0)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(secrets_canary.main(), 0)
 
     def test_allowlist_everything_config_fails(self):
         config = '[extend]\nuseDefault = true\n\n[allowlist]\npaths = [".*"]\n'
