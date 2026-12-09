@@ -16,6 +16,8 @@
 /.golangci.yml              @snopoke
 /tools/ruleguard/           @snopoke
 /web/.dependency-cruiser.*  @snopoke
+/web/eslint.config.*        @snopoke
+/web/tsconfig*.json         @snopoke
 /.github/                   @snopoke
 
 # Design, ADRs, harness

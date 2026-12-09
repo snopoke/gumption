@@ -16,7 +16,8 @@ This script runs `go-arch-lint check` so that both are checked:
    imports, no constraint) in a temporary copy of the project, so deep scan
    loads it and finds nothing in it. go-arch-lint's import check reads every
    file whatever its constraints, so this run checks every import. With no
-   such directory, go-arch-lint runs on the project itself, unchanged.
+   such directory and no Go file under a `node_modules` directory,
+   go-arch-lint runs on the project itself, unchanged.
 2. One run per extra configuration. The non-test Go files the host run does
    not load are planned with scripts/lint_constraints.py (the same choice of
    GOOS/GOARCH, CGO_ENABLED and fewest build tags that `just lint` uses, each
@@ -39,8 +40,15 @@ package. A nested module (a directory with its own go.mod) is not planned or
 stubbed; if deep scan cannot load it, go-arch-lint's own error fails the run.
 A package whose only Go files are ignored by name (`_x.go`, `.x.go`) is
 not a build-constraint case: go-arch-lint's own "no Go files" error fails the
-run. The stubbed copy leaves out `node_modules` directories, which the in-place
-run would walk.
+run.
+
+Copies leave out `node_modules` directories: npm packages (web/node_modules,
+never in git) can ship Go files (flatted does), which are not this project's
+code. go.mod's `ignore ./web/node_modules` keeps them out of `./...`, but
+go-arch-lint walks the tree and reports them as belonging to no component.
+When such a file exists, the host run uses a copy too. Leaving them out is
+not a way around the rules: a project file that imports a package under
+`node_modules` fails deep scan, because the copy does not have it.
 
 Usage: arch.py [--project-path DIR]   (run by `just arch`; DIR defaults to
 the current directory, which must be the module root)
@@ -85,6 +93,16 @@ def go_dirs(root: Path) -> list[Path]:
         if any(f.endswith(".go") for f in files):
             found.add(Path(directory))
     return sorted(found)
+
+
+def go_under_skipped(root: Path) -> bool:
+    """Whether a directory that copies leave out (node_modules) holds a .go file."""
+    for directory, dirs, _ in os.walk(root):
+        for d in [d for d in dirs if d in SKIP_COPY]:
+            dirs.remove(d)
+            if d != ".git" and any((Path(directory) / d).rglob("*.go")):
+                return True
+    return False
 
 
 def go_env(config: lc.Config | None) -> dict[str, str]:
@@ -186,7 +204,7 @@ def run_config(root: Path, config: lc.Config | None) -> Result:
     """Run go-arch-lint under `config`, on a stubbed copy when a package needs a stub."""
     label = "host platform, no build tags" if config is None else config.describe()
     stubs = stubs_for(root, config)
-    if config is None and not stubs:
+    if config is None and not stubs and not go_under_skipped(root):
         proc = arch_lint(root, None)
         return Result(label, proc.returncode, (proc.stdout + proc.stderr).rstrip())
     with tempfile.TemporaryDirectory(prefix="gumption-arch-") as tmp:

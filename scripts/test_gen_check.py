@@ -84,6 +84,16 @@ class GenCheckTest(unittest.TestCase):
         self.assertNotIn("ignored/big.bin", gen_check.project_files(self.root))
         self.assertIn("spec.txt", gen_check.project_files(self.root))
 
+    def test_linked_dependencies_reach_the_generator(self):
+        # The generator needs a file from an ignored directory (as
+        # openapi-typescript needs web/node_modules): linked, not copied.
+        self.write("ignored/tool.txt", "tool")
+        gen = (sys.executable, "-c",
+               "import pathlib; assert pathlib.Path('ignored/tool.txt').read_text() == 'tool'")
+        self.assertIn("failed", gen_check.check(self.root, gen, (), ())[0])
+        self.assertEqual(gen_check.check(self.root, gen, (), ("ignored", "absent")), [])
+        self.assertEqual((self.root / "ignored/tool.txt").read_text(), "tool")
+
     def test_real_generated_dirs_exist(self):
         for d in gen_check.GENERATED_DIRS:
             self.assertTrue((gen_check.ROOT / d).is_dir(), d)

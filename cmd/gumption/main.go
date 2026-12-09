@@ -22,7 +22,7 @@ Usage:
   gumption <command>
 
 Commands:
-  serve     serve the API (flags: --listen ADDR, default :8080)
+  serve     serve the API and web UI (flags: --listen ADDR, default :8080)
   version   print the version and exit
   help      show this help
 `

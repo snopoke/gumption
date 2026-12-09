@@ -4,7 +4,7 @@ Self-hosted observability for background task queues: Celery first, any queue
 through an SDK. One Go binary, PostgreSQL + ClickHouse, and a React UI built
 only on the public API. Design: [`docs/design.md`](docs/design.md).
 
-**Status:** pre-alpha. The binary only prints its version so far; see `feature_list.json` for the plan.
+**Status:** pre-alpha. `gumption serve` answers the health probes and serves a skeleton web UI; see `feature_list.json` for the plan.
 
 ## How this repository is run
 
@@ -24,15 +24,30 @@ The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint) is pinned in
 ./init.sh                     # install pinned tools, run `just check`
 just check                    # every verification step (CI runs the same)
 just run version              # go run ./cmd/gumption version
-just run serve                # serve the API on :8080 (--listen ADDR to change)
+just run serve                # serve the API and web UI on :8080 (--listen ADDR to change)
 just gen                      # regenerate code from api/openapi.yaml; commit it
+just web-build                # build the web UI into web/dist (embedded by go build)
+just e2e                      # Playwright smoke test against the real binary
 just --list                   # all recipes
 ```
 
 The API contract is [`api/openapi.yaml`](api/openapi.yaml) (conventions:
 [`docs/api/conventions.md`](docs/api/conventions.md)). `just gen` writes the Go
-server stubs into `internal/api/gen/`; `just check` runs `just gen-check`,
-which regenerates on a temporary copy and fails if the committed code differs.
+server stubs into `internal/api/gen/` and the web client's TypeScript types
+into `web/src/api/gen/`; `just check` runs `just gen-check`, which regenerates
+on a temporary copy and fails if the committed code differs.
+
+### Web UI
+
+[`web/`](web/AGENTS.md) is a React 19 + TypeScript SPA (Vite, TanStack Router
+and Query, Tailwind, shadcn/ui). It reaches the server only through the
+client generated from the API contract. `just check` runs `just web-check`:
+`tsc` (strict, `noUncheckedIndexedAccess`), ESLint (no `any`, no non-null
+assertions, no `fetch` or other network globals outside `web/src/api/`, no
+inline disables), dependency-cruiser (features do not import each other),
+canaries proving those rules fire, Vitest, and the production build.
+`go build` embeds `web/dist`; a binary built before `just web-build` serves
+the API normally and answers UI paths with 503.
 
 `just check` includes `just lint`: golangci-lint with the strict preset in
 [`.golangci.yml`](.golangci.yml). Beyond the standard linters it fails on

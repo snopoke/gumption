@@ -30,7 +30,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Directories whose every file `just gen` writes. Add one with each generator.
-GENERATED_DIRS = ("internal/api/gen",)
+GENERATED_DIRS = ("internal/api/gen", "web/src/api/gen")
+
+# Installed dependencies a generator needs, linked into the copy (git ignores
+# them, so they are not copied): openapi-typescript runs from web/node_modules.
+LINKED_DIRS = ("web/node_modules",)
 
 GEN_CMD = ("just", "gen")
 
@@ -44,11 +48,15 @@ def project_files(root: Path) -> list[str]:
     return sorted(f for f in out.split("\0") if f and (root / f).is_file())
 
 
-def copy_project(root: Path, dest: Path) -> None:
+def copy_project(root: Path, dest: Path, linked: tuple[str, ...] = LINKED_DIRS) -> None:
     for rel in project_files(root):
         target = dest / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / rel, target)
+    for rel in linked:
+        if (root / rel).is_dir():
+            (dest / rel).parent.mkdir(parents=True, exist_ok=True)
+            (dest / rel).symlink_to(root / rel, target_is_directory=True)
 
 
 def snapshot(directory: Path) -> dict[str, bytes]:
@@ -75,10 +83,11 @@ def compare(gen_dir: str, regenerated: dict[str, bytes], committed: dict[str, by
 
 
 def check(root: Path, gen_cmd: tuple[str, ...] = GEN_CMD,
-          gen_dirs: tuple[str, ...] = GENERATED_DIRS) -> list[str]:
+          gen_dirs: tuple[str, ...] = GENERATED_DIRS,
+          linked: tuple[str, ...] = LINKED_DIRS) -> list[str]:
     with tempfile.TemporaryDirectory(prefix="gen-check-") as tmp:
         copy = Path(tmp)
-        copy_project(root, copy)
+        copy_project(root, copy, linked)
         res = subprocess.run(list(gen_cmd), cwd=copy, capture_output=True, text=True)
         if res.returncode != 0:
             return [f"`{' '.join(gen_cmd)}` failed (exit {res.returncode}):\n{res.stdout}{res.stderr}"]
