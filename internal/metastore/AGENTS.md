@@ -23,7 +23,7 @@ implements one adds its test and names it here.
 Design cell: `domain`.
 
 Enforced by `.go-arch-lint.yml` (components `metastore` and `metastore-impl`):
-- `internal/metastore` (the port) may import: `internal/domain`; and itself, from an external test package (`metastore_test`).
+- `internal/metastore` (the port) may import: `internal/platform`, `internal/domain`; and itself, from an external test package (`metastore_test`).
 - `internal/metastore/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 

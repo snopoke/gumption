@@ -23,7 +23,7 @@ implements one adds its test and names it here.
 Design cell: `domain`, `query`, `metastore` port, `notify` port.
 
 Enforced by `.go-arch-lint.yml` (components `alerting` and `alerting-impl`):
-- `internal/alerting` (the port) may import: `internal/domain`, `internal/query`, `internal/metastore`, `internal/notify`; and itself, from an external test package (`alerting_test`).
+- `internal/alerting` (the port) may import: `internal/platform`, `internal/domain`, `internal/query`, `internal/metastore`, `internal/notify`; and itself, from an external test package (`alerting_test`).
 - `internal/alerting/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 

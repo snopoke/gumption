@@ -21,7 +21,7 @@ and `cmd/gumption` may import (ADR 0002).
 Design cell: `domain`, `eventstore` port, `metastore` port.
 
 Enforced by `.go-arch-lint.yml` (components `ingest` and `ingest-impl`):
-- `internal/ingest` (the port) may import: `internal/domain`, `internal/eventstore`, `internal/metastore`; and itself, from an external test package (`ingest_test`).
+- `internal/ingest` (the port) may import: `internal/platform`, `internal/domain`, `internal/eventstore`, `internal/metastore`; and itself, from an external test package (`ingest_test`).
 - `internal/ingest/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 

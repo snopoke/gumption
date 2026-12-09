@@ -62,11 +62,10 @@ adapter, and the port-versus-adapter rule could not be enforced.
   `.go-arch-lint.yml` (or the reverse) fails `just check`.
 - `plugins/<port>/<name>/` (design → Repository layout) has no component yet.
   The first plugin feature adds one, with the owner's review.
-- Every module except `domain` is currently forbidden to import `platform`,
-  as the table says. That conflicts with the rule that only `platform` may
-  start goroutines (`tools/ruleguard/rules.go`), and with `api` needing
-  `domain` types. DECISIONS.md D-011 asks the owner; until then the table is
-  enforced as written.
+- Every module may import the `platform` port, and every module but
+  `platform` the `domain` port (owner's answer to DECISIONS.md D-011, option
+  C, 2026-12-08). The design table names both in each cell, so the canary
+  matrix checks them like any other allowance.
 
 ## Alternatives considered
 - One package per module, port and adapter together: matches the design's

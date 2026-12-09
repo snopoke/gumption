@@ -48,16 +48,7 @@ Template:
 
 ## Open
 
-### D-011 Which modules may every module import?
-- **Status:** open
-- **Issue:** https://github.com/snopoke/gumption/issues/22
-- **Raised:** 2026-12-07 by `sk/optimistic-babbage-w3x8lx` (m0-003)
-- **Question:** Should `platform` (and `domain`) be importable by modules whose "May import" cell in `docs/design.md` → Modules and boundaries does not name them?
-- **Options:** A) Keep the table as written: only `domain` imports `platform`; `api` imports service ports only, not `domain`. B) `platform` may be imported by every module (logging, clock, IDs, supervised goroutines). C) B, and `domain` may be imported by every module except `platform` (so `api` can name the domain types its service ports use).
-- **Recommendation:** C. The table conflicts with itself today: only `platform` may start goroutines (`tools/ruleguard/rules.go`, design → Mechanical guardrails 2), yet `ingest` (batching) and `probes` (scheduled sampling) may not import `platform`; and `api` maps service ports whose signatures use `domain` types. C changes `docs/design.md` and `.go-arch-lint.yml` (both human-owned) by one line each (`commonComponents`).
-- **Default until answered:** A, the table as written, enforced by `.go-arch-lint.yml` and checked by `scripts/arch_canaries.py`. Nothing imports `platform` yet, so nothing is blocked.
-- **Blocks:** nothing yet. Likely first needed by m0-006 (the generated `api` server may need `domain` types) or m1-001/m1-003 (config, logging and batching goroutines outside `platform`).
-- **Answer:**
+_None._
 
 ## Decided
 
@@ -76,3 +67,4 @@ need the reasoning.
 - **D-008** Accounts: GHCR, PyPI/npm trusted publishing, keyless cosign; no long-lived tokens; owner adds trusted-publisher config when the release workflow exists (m4-008). [#8](https://github.com/snopoke/gumption/issues/8)
 - **D-009** Agent scheduling: the owner starts sessions manually for now; agents must not set up scheduling. [#9](https://github.com/snopoke/gumption/issues/9)
 - **D-010** Branch protection: on; CODEOWNERS review and CI enforced on `main`. [#10](https://github.com/snopoke/gumption/issues/10)
+- **D-011** Module imports: C. Every module may import the `platform` port, and every module but `platform` the `domain` port; design table, `.go-arch-lint.yml` and arch canaries updated. [#22](https://github.com/snopoke/gumption/issues/22)

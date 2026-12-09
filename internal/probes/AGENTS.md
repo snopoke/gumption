@@ -23,7 +23,7 @@ implements one adds its test and names it here.
 Design cell: `domain`, `ingest` sink.
 
 Enforced by `.go-arch-lint.yml` (components `probes` and `probes-impl`):
-- `internal/probes` (the port) may import: `internal/domain`, `internal/ingest`; and itself, from an external test package (`probes_test`).
+- `internal/probes` (the port) may import: `internal/platform`, `internal/domain`, `internal/ingest`; and itself, from an external test package (`probes_test`).
 - `internal/probes/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 

@@ -24,7 +24,7 @@ implements one adds its test and names it here.
 Design cell: service ports only, never adapters.
 
 Enforced by `.go-arch-lint.yml` (components `api` and `api-impl`):
-- `internal/api` (the port) may import: `internal/ingest`, `internal/query`, `internal/identity`, `internal/alerting`, `internal/notify`, `internal/probes`; and itself, from an external test package (`api_test`).
+- `internal/api` (the port) may import: `internal/platform`, `internal/domain`, `internal/ingest`, `internal/query`, `internal/identity`, `internal/alerting`, `internal/notify`, `internal/probes`; and itself, from an external test package (`api_test`).
 - `internal/api/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 
