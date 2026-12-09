@@ -1,0 +1,157 @@
+package sim
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+)
+
+// Sink receives NDJSON lines (without the newline).
+type Sink interface {
+	Write(ctx context.Context, line []byte) error
+	Flush(ctx context.Context) error
+}
+
+// Pacing makes Stream wait for each event's timestamp before sending it, so
+// the events arrive as a live system would send them.
+type Pacing struct {
+	Now   func() time.Time
+	Sleep func(ctx context.Context, d time.Duration) error
+}
+
+// Stream sends every event of g to sink, then flushes it. With pacing it
+// flushes before each wait, so a live receiver sees the events at their
+// time. It returns how many events it sent.
+func Stream(ctx context.Context, g *Generator, sink Sink, pacing *Pacing) (int, error) {
+	n := 0
+	for {
+		ev, ok := g.Next()
+		if !ok {
+			break
+		}
+		if pacing != nil {
+			if d := ev.TS.Sub(pacing.Now()); d > 0 {
+				if err := sink.Flush(ctx); err != nil {
+					return n, err
+				}
+				if err := pacing.Sleep(ctx, d); err != nil {
+					return n, err
+				}
+			}
+		}
+		line, err := MarshalEvent(ev)
+		if err != nil {
+			return n, err
+		}
+		if err := sink.Write(ctx, line); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, sink.Flush(ctx)
+}
+
+// WriterSink writes NDJSON to an io.Writer.
+type WriterSink struct{ w *bufio.Writer }
+
+// NewWriterSink returns a sink that writes one line per event to w.
+func NewWriterSink(w io.Writer) *WriterSink { return &WriterSink{w: bufio.NewWriter(w)} }
+
+// Write buffers one line.
+func (s *WriterSink) Write(_ context.Context, line []byte) error {
+	if _, err := s.w.Write(line); err != nil {
+		return err
+	}
+	return s.w.WriteByte('\n')
+}
+
+// Flush writes the buffered lines out.
+func (s *WriterSink) Flush(context.Context) error { return s.w.Flush() }
+
+// Batch limits of the ingest endpoint (docs/design.md -> Wire protocol): at
+// most 1,000 events or 1 MB per request. The sink keeps the uncompressed
+// body within 1 MB, so the request is within it however it is measured.
+const (
+	MaxBatchEvents = 1000
+	MaxBatchBytes  = 1 << 20
+)
+
+// HTTPSink posts batches of events to an ingest URL as gzip-compressed
+// NDJSON, authenticated by an ingest key.
+type HTTPSink struct {
+	URL    string
+	Key    string
+	Client *http.Client
+	buf    bytes.Buffer
+	count  int
+}
+
+// Write adds a line to the batch, sending the batch first if the line would
+// not fit in it.
+func (s *HTTPSink) Write(ctx context.Context, line []byte) error {
+	if len(line)+1 > MaxBatchBytes {
+		return fmt.Errorf("an event of %d bytes is larger than a batch", len(line))
+	}
+	if s.count == MaxBatchEvents || s.buf.Len()+len(line)+1 > MaxBatchBytes {
+		if err := s.Flush(ctx); err != nil {
+			return err
+		}
+	}
+	s.buf.Write(line)
+	s.buf.WriteByte('\n')
+	s.count++
+	return nil
+}
+
+// Flush sends the pending batch, if any.
+func (s *HTTPSink) Flush(ctx context.Context) error {
+	if s.count == 0 {
+		return nil
+	}
+	var body bytes.Buffer
+	zw := gzip.NewWriter(&body)
+	if _, err := zw.Write(s.buf.Bytes()); err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.URL, &body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/x-ndjson")
+	req.Header.Set("Content-Encoding", "gzip")
+	if s.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+s.Key)
+	}
+	if err := s.send(req); err != nil {
+		return err
+	}
+	s.buf.Reset()
+	s.count = 0
+	return nil
+}
+
+// send does one request and turns a non-2xx answer into an error.
+func (s *HTTPSink) send(req *http.Request) (err error) {
+	resp, err := s.Client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, resp.Body.Close()) }()
+	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+		return nil
+	}
+	snippet, readErr := io.ReadAll(io.LimitReader(resp.Body, 512))
+	if readErr != nil {
+		snippet = nil // the status alone says what went wrong
+	}
+	return fmt.Errorf("POST %s: %s: %s", req.URL.Redacted(), resp.Status, bytes.TrimSpace(snippet))
+}

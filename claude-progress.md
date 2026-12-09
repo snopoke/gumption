@@ -13,30 +13,13 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
 - Features passing: 10 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30).
 - Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check` until CI installs a browser (m0-009).
-- PR #29 (`claude/m0-006-1796789915`): on the owner's instruction, main was merged in with every conflict resolved to main's m0-006, and the duplicate implementation was dropped. It now carries only a gen-check addition: a Go file outside the generated directories that claims the generated header fails `just gen-check` (closes the Session 006 risk). Agent-owned paths only.
+- PR #29 (gen-check `claims:` for hand-written files with the generated header) is merged.
+- PR #31 (`sk/awesome-euler-8y3ob9`, m0-008: dev databases, goose migrations, sqlc, testcontainers) is `passing` on its branch after reviewer Accept and waits for the owner (it touches CODEOWNERS paths: `.go-arch-lint.yml`, `schema/`, `docs/adr/`). Its progress entry is Session 016; m0-009 needs it merged.
+- `gumption sim` (m0-011, PR on `sk/awesome-euler-jxk22g`): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
 - Open human decisions: none.
 - Current blocker: none.
 
 ## Session Log
-
-### Session 011
-
-- Date: 2026-12-08
-- Goal: m0-015 "Arch check for packages whose files are all behind build constraints".
-- Completed (PR #26, branch `sk/funny-bohr-pzype5`):
-  - `scripts/arch.py`, run by `just arch`. The host run works on a temporary copy where each directory that loads no file for the host gets an empty stub (`zz_arch_deepscan_stub.go`). When no directory needs a stub, go-arch-lint runs on the project in place, so today's tree behaves as before. The script then runs go-arch-lint once more for each configuration that the non-test files behind constraints need. It picks configurations with `lint_constraints.build_plan`, and passes tags through `GOFLAGS`. Each extra run uses its own stubbed copy. A file that no configuration loads fails by name.
-  - `scripts/arch_canaries.py`: 6 build-constraint cases through `scripts/arch.py`, plus a control showing that plain go-arch-lint still aborts. The cases are: tag-only, GOOS-only, prod plus !prod, a forbidden import, a forbidden injection that only deep scan sees under `-tags prod`, and an unloadable file. Each case also checks that the output names project paths, not the temporary copy. `scripts/test_arch.py`: 6 unit tests.
-- Agent decisions:
-  - No `.go-arch-lint.yml` change. A per-component `deepScan: false` would need an entry for every such package and would weaken the check. A stub plus extra runs keeps deep scan on for every file.
-  - Test files are not planned: deep scan never loads tests (go/packages `Tests` is off). Their imports are checked by the host run.
-  - Directories that hold only the ruleguard rules files (`tools/ruleguard`, deep scan off) are not stubbed. This keeps the in-place run for today's tree.
-  - The `human_gate` says the owner approves, so the PR is left for the owner even though it touches only agent-owned paths (same as m0-014).
-- Verification run: see m0-015 `evidence`. Mutation check: dropping the extra runs, the stubs, stubbing under extra configurations, GOOS, the unloadable failure, or the path rewrite each fails `just arch-canaries`.
-- Review: round 1 **Block**. The handoff was not updated, and stubbing under an extra configuration had no canary (the prod plus !prod case now covers it). Optional findings taken: a path-rewrite assertion, a stricter GOOS canary, and the nested-module and node_modules limits documented. Round 2 **Revise**: the stricter GOOS canary rejected trees with other stubbed packages, so step 1 failed (`just check` exit 1). Fixed: the regex now only excludes the canary package from the windows stub list, and every case runs with an unrelated tag-only package present. Round 3: **Accept** (all 2s).
-- Known risk or unresolved issue:
-  - An extra-configuration run deep-scans every package that loads in that configuration. A package that does not type-check there (other than one with no file, which is stubbed) fails the run.
-  - A nested module that holds only tagged files fails with go-arch-lint's raw error, not a named line.
-- Next best step: owner merges PR #26, then the next ready feature in `feature_list.json`.
 
 ### Session 012
 
@@ -122,3 +105,20 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Verification run: `./init.sh` exit 0 on the merged tree. Canary: a hand-written `cmd/gumption/sneaky.go` with the header made `just gen-check` fail with `claims: cmd/gumption/sneaky.go ...`; removed.
 - Lesson for agents: two builder sessions took the same feature (m0-006) at the same time. Before starting, check open PRs and branches for the feature as well as `feature_list.json` on `main`; an `owner` set only on an unmerged branch is invisible to a session started from `main`.
 - Next best step: reviewer verdict on #29, then the builder merges it (agent-owned paths). Then m0-008.
+
+### Session 017
+
+- Date: 2026-12-09
+- Goal: m0-011, `gumption sim` synthetic workload generator (scheduled builder run). Session 016 is PR #31's (m0-008), still open on its branch, so this entry skips that number.
+- Overlap guard: the only open PR, #31, is non-draft and touches CODEOWNERS paths, so it waits on the owner and does not block. m0-008 and m0-009 are therefore not ready on `main`; m0-011 (depends on m0-005) was the lowest ready feature.
+- Completed (branch `sk/awesome-euler-jxk22g`):
+  - `cmd/gumption/sim/`: `Profile` (JSON, unknown fields rejected, every value checked against the protocol limits so a loaded profile only yields valid events), `DefaultProfile` (6 task types, 3 queues, 5 Zipf-weighted tenants), `Generator` (Poisson arrivals, log-normal wait and run time from median + p95, failures with a two-frame stack, retries with exponential backoff, revocations while queued, rejections, heartbeats, slow outliers; a min-heap emits events in timestamp order), `MarshalEvent`, `Stream` with optional real-time pacing, `WriterSink` and `HTTPSink` (gzip NDJSON, ≤ 1,000 events and ≤ 1 MB uncompressed per POST, Bearer key).
+  - `cmd/gumption/sim.go`: flags `--out --url --key --rate --duration --seed --start --realtime --profile --print-profile`; `gumption sim` in the usage text; `docs/sim.md`; README command.
+- Decisions (agent-made, reversible):
+  - The sim lives under `cmd/gumption/` (the `cmd` component), not a new `internal/sim` module: the design has no sim module, and a new module would need a human-owned `.go-arch-lint.yml` change. It imports only the `domain` port.
+  - `--rate` counts runs enqueued per second (events per run vary). Without `--realtime` the window ends now (a backfill written at once); with it, the window starts now and each event waits for its timestamp. Runs enqueued in the window always finish, so output can extend past it.
+  - Event IDs are UUIDv7 from the seeded source (not `platform`'s future ID generator), so the output is byte-identical for the same seed, start, flags and profile. Without `--seed` a time-based seed is used and printed on stderr.
+  - Timestamps are written in UTC with microseconds.
+- Verification run: `go test ./cmd/gumption/...` (incl. `TestSimWritesSchemaValidNDJSON` running the feature's exact command, 20 repeats with random seeds), `mise exec -- just check` exit 0.
+- Known risk: PR #31 also edits `cmd/gumption/main.go` (usage text and `run`), `claude-progress.md` and `docs/progress/2026-12.md`; whichever merges second resolves small conflicts there.
+- Next best step: see `session-handoff.md`.

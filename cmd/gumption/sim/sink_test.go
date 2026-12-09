@@ -1,0 +1,210 @@
+package sim_test
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/snopoke/gumption/cmd/gumption/sim"
+	"github.com/snopoke/gumption/internal/domain"
+)
+
+// ingestRecorder is a fake ingest endpoint that keeps every batch.
+type ingestRecorder struct {
+	mu      sync.Mutex
+	batches [][]string
+	status  int
+	t       *testing.T
+}
+
+func (r *ingestRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	check := func(name, got, want string) {
+		if got != want {
+			r.t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	check("method", req.Method, http.MethodPost)
+	check("Authorization", req.Header.Get("Authorization"), "Bearer key-123")
+	check("Content-Encoding", req.Header.Get("Content-Encoding"), "gzip")
+	check("Content-Type", req.Header.Get("Content-Type"), "application/x-ndjson")
+	zr, err := gzip.NewReader(req.Body)
+	if err != nil {
+		r.t.Errorf("body is not gzip: %v", err)
+		return
+	}
+	body, err := io.ReadAll(zr)
+	if err != nil {
+		r.t.Errorf("read body: %v", err)
+		return
+	}
+	if len(body) > sim.MaxBatchBytes {
+		r.t.Errorf("batch of %d bytes, more than %d", len(body), sim.MaxBatchBytes)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
+	r.mu.Lock()
+	r.batches = append(r.batches, lines)
+	r.mu.Unlock()
+	if r.status != 0 {
+		http.Error(w, "nope", r.status)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func TestHTTPSinkPostsBatches(t *testing.T) {
+	rec := &ingestRecorder{t: t}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+	g, err := sim.New(sim.DefaultProfile(), sim.Options{Start: testStart, Duration: 10 * time.Second, Rate: 100, Seed: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sink := &sim.HTTPSink{URL: srv.URL + "/ingest/v1/events", Key: "key-123", Client: srv.Client()}
+	n, err := sim.Stream(context.Background(), g, sink, nil)
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	want := ndjson(t, sim.DefaultProfile(), sim.Options{Start: testStart, Duration: 10 * time.Second, Rate: 100, Seed: 2})
+	var got []string
+	for i, b := range rec.batches {
+		if len(b) > sim.MaxBatchEvents {
+			t.Errorf("batch %d holds %d events", i, len(b))
+		}
+		got = append(got, b...)
+	}
+	if len(rec.batches) < 2 || len(got) != n {
+		t.Fatalf("%d batches with %d events, want at least 2 batches with %d", len(rec.batches), len(got), n)
+	}
+	if strings.Join(got, "\n")+"\n" != string(want) {
+		t.Error("the posted events differ from the NDJSON output")
+	}
+}
+
+func TestHTTPSinkSplitsLargeBatchesByBytes(t *testing.T) {
+	rec := &ingestRecorder{t: t}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+	sink := &sim.HTTPSink{URL: srv.URL, Key: "key-123", Client: srv.Client()}
+	line := bytes.Repeat([]byte("x"), 300_000)
+	for range 7 {
+		if err := sink.Write(context.Background(), line); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := sink.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.batches) != 3 { // 3 + 3 + 1 lines of 300 kB
+		t.Errorf("%d batches, want 3", len(rec.batches))
+	}
+	if err := sink.Write(context.Background(), make([]byte, sim.MaxBatchBytes)); err == nil {
+		t.Error("an event larger than a batch was accepted")
+	}
+}
+
+func TestHTTPSinkReportsRejection(t *testing.T) {
+	rec := &ingestRecorder{t: t, status: http.StatusUnauthorized}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+	sink := &sim.HTTPSink{URL: srv.URL, Key: "key-123", Client: srv.Client()}
+	if err := sink.Write(context.Background(), []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	err := sink.Flush(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "401") || !strings.Contains(err.Error(), "nope") {
+		t.Fatalf("Flush error %v, want the 401 and the body", err)
+	}
+}
+
+// fakeClock is a pacing clock that moves only when Stream sleeps.
+type fakeClock struct {
+	now    time.Time
+	sleeps []time.Duration
+}
+
+func (c *fakeClock) Now() time.Time { return c.now }
+
+func (c *fakeClock) Sleep(_ context.Context, d time.Duration) error {
+	c.sleeps = append(c.sleeps, d)
+	c.now = c.now.Add(d)
+	return nil
+}
+
+// flushCounter records how many lines were written before each flush.
+type flushCounter struct {
+	lines   int
+	flushes []int
+}
+
+func (f *flushCounter) Write(context.Context, []byte) error { f.lines++; return nil }
+func (f *flushCounter) Flush(context.Context) error {
+	f.flushes = append(f.flushes, f.lines)
+	return nil
+}
+
+func TestStreamPacesEventsToTheirTimestamps(t *testing.T) {
+	o := sim.Options{Start: testStart, Duration: 5 * time.Second, Rate: 5, Seed: 4}
+	events := generate(t, oneTaskProfile(), o)
+	g, err := sim.New(oneTaskProfile(), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clock := &fakeClock{now: testStart}
+	sink := &flushCounter{}
+	n, err := sim.Stream(context.Background(), g, sink, &sim.Pacing{Now: clock.Now, Sleep: clock.Sleep})
+	if err != nil || n != len(events) {
+		t.Fatalf("Stream = %d, %v; want %d events", n, err, len(events))
+	}
+	if !clock.now.Equal(events[len(events)-1].TS) {
+		t.Errorf("clock ends at %v, want the last event's time %v", clock.now, events[len(events)-1].TS)
+	}
+	if len(clock.sleeps) == 0 || len(sink.flushes) != len(clock.sleeps)+1 {
+		t.Errorf("%d sleeps and %d flushes, want a flush before each sleep and one at the end", len(clock.sleeps), len(sink.flushes))
+	}
+}
+
+func TestStreamStopsWhenSleepFails(t *testing.T) {
+	g, err := sim.New(oneTaskProfile(), sim.Options{Start: testStart.Add(time.Hour), Duration: time.Second, Rate: 5, Seed: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop := errors.New("interrupted")
+	pacing := &sim.Pacing{
+		Now:   func() time.Time { return testStart },
+		Sleep: func(context.Context, time.Duration) error { return stop },
+	}
+	if _, err := sim.Stream(context.Background(), g, &flushCounter{}, pacing); !errors.Is(err, stop) {
+		t.Fatalf("Stream error %v, want %v", err, stop)
+	}
+}
+
+func TestMarshalEventParsesBack(t *testing.T) {
+	var buf bytes.Buffer
+	buf.Write(ndjson(t, sim.DefaultProfile(), sim.Options{Start: testStart, Duration: 30 * time.Second, Rate: 50, Seed: 8}))
+	events := generate(t, sim.DefaultProfile(), sim.Options{Start: testStart, Duration: 30 * time.Second, Rate: 50, Seed: 8})
+	sc := bufio.NewScanner(&buf)
+	i := 0
+	for sc.Scan() {
+		got, err := domain.ParseEvent(sc.Bytes())
+		if err != nil {
+			t.Fatalf("line %d: %v", i+1, err)
+		}
+		want := events[i]
+		if got.EventID != want.EventID || !got.TS.Equal(want.TS.Truncate(time.Microsecond)) || got.Type != want.Type {
+			t.Fatalf("line %d parses to %+v, want %+v", i+1, got, want)
+		}
+		i++
+	}
+	if i != len(events) {
+		t.Fatalf("%d lines, want %d", i, len(events))
+	}
+}

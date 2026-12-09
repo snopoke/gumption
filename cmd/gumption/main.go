@@ -23,6 +23,7 @@ Usage:
 
 Commands:
   serve     serve the API and web UI (flags: --listen ADDR, default :8080)
+  sim       generate synthetic task events (gumption sim -h; docs/sim.md)
   version   print the version and exit
   help      show this help
 `
@@ -35,6 +36,9 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "serve" {
 		return runServe(args[1:], stderr)
+	}
+	if len(args) > 0 && args[0] == "sim" {
+		return runSim(args[1:], stdout, stderr)
 	}
 	out, text, code := dispatch(args, stdout, stderr)
 	if _, err := io.WriteString(out, text); err != nil {

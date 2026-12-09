@@ -25,6 +25,7 @@ The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint) is pinned in
 just check                    # every verification step (CI runs the same)
 just run version              # go run ./cmd/gumption version
 just run serve                # serve the API and web UI on :8080 (--listen ADDR to change)
+just run sim --duration=5s    # synthetic task events as NDJSON (docs/sim.md)
 just gen                      # regenerate code from api/openapi.yaml; commit it
 just web-build                # build the web UI into web/dist (embedded by go build)
 just e2e                      # Playwright smoke test against the real binary
