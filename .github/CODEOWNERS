@@ -20,6 +20,7 @@
 /web/tsconfig*.json         @snopoke
 /.github/                   @snopoke
 /.gitleaksignore            @snopoke
+/.gitleaks.toml             @snopoke
 
 # Design, ADRs, harness
 /docs/design.md             @snopoke
