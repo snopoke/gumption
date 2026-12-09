@@ -196,11 +196,15 @@ func TestReadyzOneFailingCheckSaysSo(t *testing.T) {
 func TestDefaultCheckTimeout(t *testing.T) {
 	var deadline time.Time
 	h := server.New(server.Options{Checks: []api.ReadinessCheck{deadlineCheck{&deadline}}})
+	// The deadline is set between start and end, so it lies in
+	// [start+timeout, end+timeout] however slow the machine is (monotonic clock).
 	start := time.Now()
 	h.ServeHTTP(httptest.NewRecorder(), get("/readyz"))
-	left := deadline.Sub(start)
-	if left <= server.DefaultCheckTimeout/2 || left > server.DefaultCheckTimeout+time.Second {
-		t.Errorf("check deadline %v after start, want about %v", left, server.DefaultCheckTimeout)
+	end := time.Now()
+	lo, hi := start.Add(server.DefaultCheckTimeout), end.Add(server.DefaultCheckTimeout)
+	if deadline.Before(lo) || deadline.After(hi) {
+		t.Errorf("check deadline %v after start, want %v after the request (request took %v)",
+			deadline.Sub(start), server.DefaultCheckTimeout, end.Sub(start))
 	}
 }
 
