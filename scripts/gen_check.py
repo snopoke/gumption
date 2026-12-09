@@ -97,47 +97,72 @@ CLAIM = re.compile(r"Code generated .* DO NOT EDIT")
 
 # Prints each named file that go/ast.IsGenerated reports as generated.
 # Standard library only, so `go run` needs no module.
+# Reads NUL-separated paths on stdin and writes, NUL-separated, each one that
+# go/ast.IsGenerated reports as generated. NUL cannot occur in a path, so a
+# "\r" or "\n" in a file name cannot split or rename it. A syntax error is
+# skipped: golangci-lint makes the same ParseFile call and fails on it, so
+# such a file cannot escape lint. Any other error (open, read) exits 1, so
+# the Go reader never turns itself off silently. Standard library only, so
+# `go run` needs no module.
 GO_IS_GENERATED = """package main
 
 import (
-	"bufio"
+	"bytes"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
+	"go/scanner"
 	"go/token"
+	"io"
 	"os"
 )
 
 func main() {
-	in := bufio.NewScanner(os.Stdin)
-	for in.Scan() {
-		path := in.Text()
-		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.PackageClauseOnly|parser.ParseComments)
-		if err == nil && ast.IsGenerated(f) {
-			fmt.Println(path)
-		}
-	}
-	if err := in.Err(); err != nil {
+	in, err := io.ReadAll(os.Stdin)
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	for _, p := range bytes.Split(in, []byte{0}) {
+		if len(p) == 0 {
+			continue
+		}
+		path := string(p)
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.PackageClauseOnly|parser.ParseComments)
+		var syntax scanner.ErrorList
+		if errors.As(err, &syntax) {
+			continue
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%q: %v\\n", path, err)
+			os.Exit(1)
+		}
+		if ast.IsGenerated(f) {
+			os.Stdout.WriteString(path + "\\x00")
+		}
 	}
 }
 """
 
 
 def go_generated(root: Path, rels: list[str]) -> set[str]:
-    """The files among rels (relative to root) that Go reads as generated."""
+    """The files among rels (relative to root) that Go reads as generated.
+
+    Raises RuntimeError (or OSError when `go` is missing) if the helper fails.
+    """
     if not rels:
         return set()
     with tempfile.TemporaryDirectory(prefix="gen-check-go-") as tmp:
         prog = Path(tmp) / "isgenerated.go"
         prog.write_text(GO_IS_GENERATED)
         env = dict(os.environ, GO111MODULE="off", GOFLAGS="")
-        res = subprocess.run(["go", "run", str(prog)], cwd=root, env=env, input="\n".join(rels) + "\n",
-                             capture_output=True, text=True)
+        res = subprocess.run(["go", "run", str(prog)], cwd=root, env=env,
+                             input=b"".join(r.encode() + b"\0" for r in rels), capture_output=True)
     if res.returncode != 0:
-        raise RuntimeError(f"go/ast.IsGenerated helper failed: {res.stderr}")
-    return set(res.stdout.split("\n")) - {""}
+        raise RuntimeError(f"go/ast.IsGenerated helper failed (exit {res.returncode}): "
+                           f"{res.stderr.decode(errors='replace')}")
+    return {p.decode() for p in res.stdout.split(b"\0") if p}
 
 
 def claims_generated(text: str) -> bool:
@@ -173,8 +198,12 @@ def false_claims(root: Path, gen_dirs: tuple[str, ...]) -> list[str]:
     """Go files outside gen_dirs that claim to be generated (go_generated or claims_generated)."""
     rels = [rel for rel in project_files(root)
             if rel.endswith(".go") and not any(rel.startswith(d + "/") for d in gen_dirs)]
-    by_go = go_generated(root, rels)
     problems = []
+    try:
+        by_go = go_generated(root, rels)
+    except (RuntimeError, OSError) as e:
+        by_go = set()
+        problems.append(f"claims: cannot ask Go which files are generated ({e}); fix that first")
     for rel in rels:
         # Bytes, not read_text(): no newline translation, so a lone "\r" stays
         # inside its comment as it does for Go; invalid UTF-8 cannot hide a file.
