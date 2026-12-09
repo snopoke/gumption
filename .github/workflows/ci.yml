@@ -47,6 +47,7 @@ jobs:
         with:
           name: coverage
           path: .coverage/
+          include-hidden-files: true
           if-no-files-found: ignore
 
   # Playwright smoke test against the real binary, in light and dark mode.

@@ -2,34 +2,32 @@
 
 ## Verified Now
 
-- What is currently working: m0-011 is `passing` (PR #32). `gumption sim` generates realistic protocol-v1 task events (6 task types, 3 queues, 5 tenants, failures with stacks, retries, revocations, rejections, heartbeats, slow outliers) to stdout, a file (`--out`) or an ingest URL (`--url`, gzip NDJSON batches with a Bearer key). Output is byte-identical for the same `--seed`, `--start`, flags and profile. Docs: `docs/sim.md`.
-- What verification actually ran: `go test ./cmd/gumption/...` (the feature's exact command validated line by line against `schema/event.v1.json` and `domain.ParseEvent`), `mise exec -- just check` exit 0. Pointers are in m0-011's `evidence`.
+- What is currently working: m0-009 (CI pipeline) is built on PR #35 and its CI is green. CI has five jobs: `check` (`./init.sh`), `integration` (`just test-integration` + coverage gate), `e2e` (Playwright smoke + screenshots artifact), `security` (gitleaks, govulncheck, npm audit high+), and `verify` (required; passes only if all four pass). Docs: `docs/dev/ci.md`.
+- What verification actually ran: `just check` exit 0; `just coverage origin/main` (all floors met, none dropped); `just secrets`, `just vulncheck`, `just npm-audit` clean; CI run 48375164465 green; canary PRs #36 (failing test) and #37 (coverage drop) went red and are closed. Pointers in m0-009's `evidence`.
 
 ## Changed This Session
 
-- Code or behavior added: `cmd/gumption/sim/` (profile, default profile, generator, run simulation, encoder, sinks, tests), `cmd/gumption/sim.go` + tests, `sim` in the usage text of `cmd/gumption/main.go`.
-- Docs: `docs/sim.md`, README command list.
-- Infrastructure or harness changes: none. Sessions 011 and 012 moved to `docs/progress/2026-12.md`. `main` (PR #31 m0-008, PR #33) was merged into this branch; conflicts resolved keeping both `migrate` and `sim`.
-- Decisions: in the Session 017 entry of `claude-progress.md` (sim under `cmd/`, rate = runs/s, backfill vs `--realtime`, seeded UUIDv7). No new human question.
+- Code or behavior added: `.github/workflows/ci.yml`, `scripts/coverage.py` (+ tests), `scripts/secrets_canary.py`, `just` recipes `test-integration` (now writes `.coverage/integration.out`), `coverage [ref]`, `security`, `secrets`, `vulncheck`, `npm-audit`; govulncheck `tool` in `go.mod`; gitleaks in `mise.toml`; `.gitleaksignore`.
+- Infrastructure or harness changes: `.github/CODEOWNERS` gains `/.gitleaksignore`. Session 013 moved to `docs/progress/2026-12.md`.
+- Decisions: Session 018 entry of `claude-progress.md`. No new human question.
 
 ## Broken Or Unverified
 
-- Known defect: none open. Review rounds 1–3 found and fixed: Ctrl-C ignored during a backfill, the ingest key in `-h` output, a cut-off last line and a dropped batch on interrupt, and heartbeats and retries of a run queued all at once (memory).
-- Memory grows with the attempts in flight (rate × time queued and running): ~2.1 GB at the maximum `--rate=1000000` for 5 s (docs/sim.md → Memory).
-- Unverified path: `--url` against the real ingest endpoint (m1-003 does not exist yet); covered by `httptest` servers only. `--realtime` is tested with a fake clock, not the wall clock.
+- Known defect: none.
+- The canary branches `canary/m0-009-red-1796841184` and `canary/m0-009-coverage-1796841197` are still on the remote: the sandbox proxy refuses branch deletion (403). The owner can delete them.
 - Risk for the next session:
-  - Docker is not running in a fresh cloud sandbox. Start it with `dockerd > /tmp/dockerd.log 2>&1 &` before `just db-up` or `just test-integration` (from m0-008).
-  - Two sessions have built the same feature before. Check open PRs and branches before picking a feature.
+  - PR #35 touches `.github/` (human-owned): the owner merges it. Until then `main` CI still runs only `./init.sh`.
+  - Docker Hub rate-limits image pulls in the cloud sandbox (429). Pull from `mirror.gcr.io/library/postgres:18-alpine` and `mirror.gcr.io/clickhouse/clickhouse-server:25.8` and `docker tag` them to the names in `compose.yaml`. Start Docker with `dockerd > /tmp/dockerd.log 2>&1 &`.
+  - The coverage ratchet is strict (one decimal per module): new code in a module needs tests at least as good as the module's current percentage.
 
 ## Next Best Step
 
-- PR #32 (m0-011) has reviewer Accept (round 4) and is merged by the builder once CI is green; if it is still open, check why in its description.
-- Then: m0-009 (CI), now ready since m0-008 merged (PR #31). It must also run `just test-integration` (Docker is available on GitHub runners) and `just e2e`. Optional m0-008 reviewer follow-ups are in its `notes`.
-- What must not change: `docs/design.md` and the lint limits, unless the owner approves.
+- If PR #35 is still open, it is waiting on the owner's merge (CODEOWNERS); its description has the reviewer verdict.
+- Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose dependencies pass. Features that depend on m0-009 must wait for #35 to merge.
+- What must not change: `docs/design.md`, the coverage floors, and the lint limits, unless the owner approves.
 
 ## Commands
 
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
-- Focused debug command: `go test -count=1 ./cmd/gumption/...`
-- Run: `just run sim --duration=5s --seed=1` (NDJSON on stdout); `just run sim --print-profile` for the profile format
+- CI-only checks locally: `just test-integration && just coverage origin/main`, `just security`, `just e2e`
