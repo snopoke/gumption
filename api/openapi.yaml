@@ -1,0 +1,204 @@
+# Gumption public API contract (docs/design.md -> API design).
+#
+# Human-owned (.github/CODEOWNERS): changes need the owner's review. Server
+# stubs in internal/api/gen are generated from this file by `just gen`;
+# `just check` fails when they are stale. Conventions every operation follows
+# are in docs/api/conventions.md, and tests in internal/api enforce them:
+#   - resource paths start with /api/v1 (ingest: /ingest/v1); only the probes
+#     /healthz and /readyz live at the root;
+#   - every operation declares x-permission; `public` ones also set
+#     `security: []`, and no other operation may;
+#   - errors are RFC 9457 problem details (application/problem+json);
+#   - lists use cursor pagination (Cursor and Limit parameters, PageInfo);
+#   - timestamps are ISO 8601 in UTC; durations are integer milliseconds.
+openapi: 3.1.0
+info:
+  title: Gumption API
+  version: 0.1.0
+  summary: Observability for background task queues.
+  description: |
+    The public API of a Gumption install. The web UI uses only this API, so
+    anything the UI can do, a script can do with an API token.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: /
+tags:
+  - name: health
+    description: Probes for load balancers and orchestrators.
+# Every operation needs a user session or a personal API token unless it
+# overrides this with `security: []` (only `x-permission: public` ones may).
+security:
+  - sessionCookie: []
+  - bearerToken: []
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      tags: [health]
+      summary: Liveness probe
+      description: Returns 200 while the process is running and serving HTTP. It checks no dependency.
+      security: []
+      x-permission: public
+      responses:
+        "200":
+          description: The process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /readyz:
+    get:
+      operationId: getReadyz
+      tags: [health]
+      summary: Readiness probe
+      description: |
+        Returns 200 when every dependency this process needs is usable, and
+        503 with the failing checks otherwise. Load balancers should route
+        traffic only to ready instances.
+      security: []
+      x-permission: public
+      responses:
+        "200":
+          description: Every readiness check passed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Readiness"
+        "503":
+          description: At least one readiness check failed.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ReadinessProblem"
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: gumption_session
+      description: Browser session (HTTP-only cookie; unsafe methods also need the CSRF header).
+    bearerToken:
+      type: http
+      scheme: bearer
+      description: "Personal API token, sent as `Authorization: Bearer <token>`."
+  parameters:
+    Project:
+      name: project
+      in: path
+      required: true
+      description: Project slug or ID.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Opaque cursor from a previous page's `page.next_cursor`. Omit it for the first page.
+      schema:
+        type: string
+        maxLength: 1024
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items in the page.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 500
+        default: 50
+  schemas:
+    Problem:
+      type: object
+      description: An error, as RFC 9457 problem details. Members other than these may be added per problem type.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: URI identifying the problem type; `about:blank` when it has no more meaning than the status.
+          default: about:blank
+        title:
+          type: string
+          description: Short summary of the problem type; the same for every occurrence.
+        status:
+          type: integer
+          format: int32
+          minimum: 100
+          maximum: 599
+          description: The HTTP status code.
+        detail:
+          type: string
+          description: Explanation specific to this occurrence.
+        instance:
+          type: string
+          format: uri-reference
+          description: URI identifying this occurrence.
+    PageInfo:
+      type: object
+      description: Where a cursor-paginated list continues.
+      required: [has_more]
+      properties:
+        has_more:
+          type: boolean
+          description: True when another page follows.
+        next_cursor:
+          type: string
+          description: Pass as `cursor` to get the next page. Present only when `has_more` is true.
+    Timestamp:
+      type: string
+      format: date-time
+      description: ISO 8601 timestamp in UTC (`Z` suffix).
+      examples: ["2026-12-09T10:15:30.123Z"]
+    DurationMs:
+      type: integer
+      format: int64
+      minimum: 0
+      description: A duration in milliseconds.
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    CheckResult:
+      type: object
+      description: The outcome of one readiness check.
+      required: [name, ok]
+      properties:
+        name:
+          type: string
+          description: The dependency checked, for example `postgres`.
+        ok:
+          type: boolean
+        detail:
+          type: string
+          description: Why the check failed. Absent when it passed.
+    Readiness:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready]
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/CheckResult"
+    ReadinessProblem:
+      description: A Problem with the result of every readiness check.
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [checks]
+          properties:
+            checks:
+              type: array
+              items:
+                $ref: "#/components/schemas/CheckResult"
