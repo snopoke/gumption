@@ -291,8 +291,8 @@
       "area": "web",
       "title": "Web app skeleton on the generated API client",
       "user_visible_behavior": "A React 19 + TypeScript strict SPA builds, is embedded in the binary, and talks to the server only through a client generated from api/openapi.yaml.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "claude/m0-007-1796804411",
       "depends_on": [
         "m0-006"
       ],
