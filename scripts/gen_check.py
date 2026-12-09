@@ -12,13 +12,15 @@ there, and compares every file under each generated directory, both ways:
 - missing: `just gen` writes a file the repo does not have;
 - extra:   the repo has a file in a generated directory that `just gen` does
            not write (for example the output of a removed generator);
-- claims:  a Go file outside the generated directories has a line that
-           says "Code generated ... DO NOT EDIT" before its package clause.
-           golangci-lint skips files that Go reads as generated, so a
-           hand-written file could escape lint by claiming the header. This
-           reader over-approximates Go's (go/ast.IsGenerated): a leading
-           block comment, CRLF line ends or the text inside a block comment
-           do not hide a claim.
+- claims:  a Go file outside the generated directories that Go reads as
+           generated (go/ast.IsGenerated, the rule golangci-lint's
+           `generated: strict` applies), or whose comments before the package
+           clause contain "Code generated ... DO NOT EDIT". golangci-lint
+           skips generated files, so a hand-written file could otherwise
+           escape lint by claiming the header. Go itself is asked
+           (GO_IS_GENERATED, run with `go run`), so its comment and
+           line-ending rules apply exactly; the Python reader is a second,
+           looser opinion, and either one reporting a file fails the check.
 
 The project itself is never modified. Generated directories hold generated
 files only; hand-written code goes elsewhere.
@@ -28,6 +30,7 @@ Run by `just gen-check` (part of `just check`). Fix a failure with
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -91,35 +94,92 @@ def compare(gen_dir: str, regenerated: dict[str, bytes], committed: dict[str, by
 
 
 CLAIM = re.compile(r"Code generated .* DO NOT EDIT")
-PACKAGE = re.compile(r"^\s*package\s")
+
+# Prints each named file that go/ast.IsGenerated reports as generated.
+# Standard library only, so `go run` needs no module.
+GO_IS_GENERATED = """package main
+
+import (
+	"bufio"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+)
+
+func main() {
+	in := bufio.NewScanner(os.Stdin)
+	for in.Scan() {
+		path := in.Text()
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.PackageClauseOnly|parser.ParseComments)
+		if err == nil && ast.IsGenerated(f) {
+			fmt.Println(path)
+		}
+	}
+	if err := in.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+"""
+
+
+def go_generated(root: Path, rels: list[str]) -> set[str]:
+    """The files among rels (relative to root) that Go reads as generated."""
+    if not rels:
+        return set()
+    with tempfile.TemporaryDirectory(prefix="gen-check-go-") as tmp:
+        prog = Path(tmp) / "isgenerated.go"
+        prog.write_text(GO_IS_GENERATED)
+        env = dict(os.environ, GO111MODULE="off", GOFLAGS="")
+        res = subprocess.run(["go", "run", str(prog)], cwd=root, env=env, input="\n".join(rels) + "\n",
+                             capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"go/ast.IsGenerated helper failed: {res.stderr}")
+    return set(res.stdout.split("\n")) - {""}
 
 
 def claims_generated(text: str) -> bool:
-    """True if a line before the package clause claims generated code.
+    """True if a comment before the package clause says "Code generated ... DO NOT EDIT".
 
-    Deliberately looser than Go's rule, so that nothing Go or golangci-lint
-    treats as generated is missed; a hand-written file has no reason to
-    say "Code generated ... DO NOT EDIT" before `package` at all.
+    Walks comments the way Go's scanner does: lines end at "\n" only
+    (other Unicode line breaks are part of a // comment), a /* */ comment
+    may hold "package" without ending the header, and the first token that
+    is not a comment ends the scan. Looser than go/ast.IsGenerated in what
+    counts as a claim (anywhere in a comment, with or without the trailing
+    period). go_generated asks Go itself; this reader is the second opinion.
     """
-    for line in text.splitlines():
-        if PACKAGE.match(line):
-            return False
-        if CLAIM.search(line):
+    i, n = 0, len(text)
+    while i < n:
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+        elif text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+        elif text[i] in " \t\r\n\ufeff":
+            i += 1
+            continue
+        else:
+            return False  # the package clause (or anything else) ends the header
+        if any(CLAIM.search(line) for line in text[i:end].replace("\r", "").split("\n")):
             return True
+        i = end
     return False
 
 
 def false_claims(root: Path, gen_dirs: tuple[str, ...]) -> list[str]:
-    """Go files outside gen_dirs whose header says they are generated."""
+    """Go files outside gen_dirs that claim to be generated (go_generated or claims_generated)."""
+    rels = [rel for rel in project_files(root)
+            if rel.endswith(".go") and not any(rel.startswith(d + "/") for d in gen_dirs)]
+    by_go = go_generated(root, rels)
     problems = []
-    for rel in project_files(root):
-        if not rel.endswith(".go") or any(rel.startswith(d + "/") for d in gen_dirs):
-            continue
-        try:
-            text = (root / rel).read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            continue
-        if claims_generated(text):
+    for rel in rels:
+        # Bytes, not read_text(): no newline translation, so a lone "\r" stays
+        # inside its comment as it does for Go; invalid UTF-8 cannot hide a file.
+        text = (root / rel).read_bytes().decode("utf-8", errors="replace")
+        if rel in by_go or claims_generated(text):
             problems.append(f"claims: {rel} has the generated-code header but is outside "
                             f"the generated directories ({', '.join(gen_dirs)}); lint skips it")
     return problems
