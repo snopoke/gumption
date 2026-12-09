@@ -25,24 +25,32 @@ type Pacing struct {
 	Sleep func(ctx context.Context, d time.Duration) error
 }
 
-// Stream sends every event of g to sink, then flushes it. With pacing it
-// flushes before each wait, so a live receiver sees the events at their
-// time. It returns how many events it sent.
+// FlushInterval is how long a paced Stream lets events wait in its sink: it
+// flushes before a wait when the last flush is this old or the wait is this
+// long, so a receiver sees events within about FlushInterval of their time
+// without getting one request per event (SDKs flush every 2 s too).
+const FlushInterval = 2 * time.Second
+
+// Stream sends every event of g to sink, then flushes it. It stops with
+// ctx's error once ctx is done. It returns how many events it sent.
 func Stream(ctx context.Context, g *Generator, sink Sink, pacing *Pacing) (int, error) {
 	n := 0
+	var lastFlush time.Time
+	if pacing != nil {
+		lastFlush = pacing.Now()
+	}
 	for {
+		if err := ctx.Err(); err != nil {
+			return n, err
+		}
 		ev, ok := g.Next()
 		if !ok {
 			break
 		}
 		if pacing != nil {
-			if d := ev.TS.Sub(pacing.Now()); d > 0 {
-				if err := sink.Flush(ctx); err != nil {
-					return n, err
-				}
-				if err := pacing.Sleep(ctx, d); err != nil {
-					return n, err
-				}
+			var err error
+			if lastFlush, err = pace(ctx, sink, pacing, ev.TS, lastFlush); err != nil {
+				return n, err
 			}
 		}
 		line, err := MarshalEvent(ev)
@@ -55,6 +63,23 @@ func Stream(ctx context.Context, g *Generator, sink Sink, pacing *Pacing) (int, 
 		n++
 	}
 	return n, sink.Flush(ctx)
+}
+
+// pace waits until ts, flushing first when the sink has held events for
+// FlushInterval or the wait is that long. It returns the last flush time.
+func pace(ctx context.Context, sink Sink, p *Pacing, ts, lastFlush time.Time) (time.Time, error) {
+	now := p.Now()
+	d := ts.Sub(now)
+	if d <= 0 {
+		return lastFlush, nil
+	}
+	if d >= FlushInterval || now.Sub(lastFlush) >= FlushInterval {
+		if err := sink.Flush(ctx); err != nil {
+			return lastFlush, err
+		}
+		lastFlush = now
+	}
+	return lastFlush, p.Sleep(ctx, d)
 }
 
 // WriterSink writes NDJSON to an io.Writer.

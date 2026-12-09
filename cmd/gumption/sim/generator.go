@@ -111,7 +111,9 @@ func (g *Generator) sample(d Distribution) time.Duration {
 	const z95 = 1.6448536269514722 // the standard normal's 95th percentile
 	mu := math.Log(float64(d.MedianMS))
 	sigma := math.Log(float64(d.P95MS)/float64(d.MedianMS)) / z95
-	ms := math.Exp(mu + sigma*g.rng.NormFloat64())
+	// The explicit conversion stops the compiler from fusing the multiply
+	// and add (FMA, e.g. on arm64), so every platform gets the same bits.
+	ms := math.Exp(mu + float64(sigma*g.rng.NormFloat64()))
 	return millis(min(ms, maxMillis))
 }
 

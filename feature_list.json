@@ -400,10 +400,11 @@
         "Documented in docs/ with an example."
       ],
       "evidence": [
-        "Step 1: cmd/gumption/sim_test.go TestSimWritesSchemaValidNDJSON runs `run(sim --out=- --rate=100 --duration=5s)` and validates every line with schema/event.v1.json (jsonschema, format assertion) and domain.ParseEvent; passes 20/20 with random seeds (go test -count=20).",
+        "Step 1: cmd/gumption/sim_test.go TestSimWritesSchemaValidNDJSON runs `run(sim --out=- --rate=100 --duration=5s)` (random seed, printed in failures) and a pinned --seed/--start run; every line validates with schema/event.v1.json (format assertion) and domain.ParseEvent.",
         "Step 2: profile = JSON file (--profile, --print-profile; sim.LoadProfile): task types, queues, weights, failure/retry/revoke/reject/slow rates, log-normal duration+wait, errors, tags, tenants. Tests: TestSimProfileFile, TestFailureRateAndErrors, TestDurationDistribution, TestTagsAndQueuesComeFromTheProfile, TestLoadProfileRejects.",
         "Step 2 (determinism): TestSameSeedSameOutput, TestSimSeedAndStartAreReproducible (same --seed/--start = byte-identical NDJSON). Realism: TestDefaultWorkloadIsRealistic (all 8 event types, >=6 task types, 3 queues, 5 tenants, slow outliers, ordered, every run final). URL: TestHTTPSinkPostsBatches, TestSimPostsToURL.",
-        "Step 3: docs/sim.md (flags, profile reference, NDJSON example, determinism), README command `just run sim --duration=5s`. `mise exec -- just check` exit 0."
+        "Step 3: docs/sim.md (flags, profile reference, NDJSON example, determinism), README command `just run sim --duration=5s`. `mise exec -- just check` exit 0.",
+        "Review round 1 fixes: TestStreamStopsWhenContextIsDone (SIGINT stops a backfill; checked by hand with kill -INT), TestSimNeverPrintsTheIngestKey, TestStreamPacesEventsToTheirTimestamps (flush at most every 2 s in --realtime)."
       ],
       "notes": "Lives in cmd/gumption/sim (cmd component), not a new internal module: the design has no sim module (claude-progress.md Session 017). --url targets POST /ingest/v1/events, which arrives with m1-003; tested against httptest servers."
     },

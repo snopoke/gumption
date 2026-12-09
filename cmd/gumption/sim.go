@@ -49,7 +49,7 @@ func parseSimFlags(args []string, stderr io.Writer) (simFlags, int) {
 	fs.SetOutput(stderr)
 	fs.StringVar(&f.out, "out", "", "write NDJSON to `path` (\"-\" for stdout, the default without --url)")
 	fs.StringVar(&f.url, "url", "", "POST batches to this ingest `URL`, e.g. http://localhost:8080/ingest/v1/events")
-	fs.StringVar(&f.key, "key", os.Getenv(simIngestKeyEnv), "ingest `key` for --url (default $"+simIngestKeyEnv+")")
+	fs.StringVar(&f.key, "key", "", "ingest `key` for --url (default $"+simIngestKeyEnv+")")
 	fs.Float64Var(&f.rate, "rate", 10, "runs enqueued per second, on average")
 	fs.DurationVar(&f.duration, "duration", time.Minute, "enqueue runs for this long (simulated time)")
 	fs.Uint64Var(&f.seed, "seed", 0, "random seed; the same seed, --start, profile and flags give the same events (default: random, printed)")
@@ -67,7 +67,15 @@ func parseSimFlags(args []string, stderr io.Writer) (simFlags, int) {
 		logf(stderr, "gumption sim: unexpected argument %q\n", fs.Arg(0))
 		return f, 2
 	}
-	fs.Visit(func(fl *flag.Flag) { f.seedSet = f.seedSet || fl.Name == "seed" })
+	keySet := false
+	fs.Visit(func(fl *flag.Flag) {
+		f.seedSet = f.seedSet || fl.Name == "seed"
+		keySet = keySet || fl.Name == "key"
+	})
+	if !keySet {
+		// Read after parsing, so help and usage never print the key.
+		f.key = os.Getenv(simIngestKeyEnv)
+	}
 	if f.out != "" && f.url != "" {
 		logf(stderr, "gumption sim: --out and --url are exclusive\n")
 		return f, 2
@@ -152,6 +160,9 @@ func simOptions(f simFlags, now time.Time) (sim.Options, error) {
 	// Event IDs are UUIDv7 and the protocol's timestamps are four-digit
 	// years from 1970; leave room for the window and the runs' tails.
 	if opts.Start.Year() < 1971 || opts.Start.Year() > 9000 {
+		if f.start == "" {
+			return opts, errors.New("--duration reaches back before 1971; set --start or a shorter --duration")
+		}
 		return opts, errors.New("--start must be between 1971 and 9000")
 	}
 	return opts, nil

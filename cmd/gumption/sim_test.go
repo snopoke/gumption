@@ -36,27 +36,46 @@ func compileEventSchema(t *testing.T) *jsonschema.Schema {
 
 // TestSimWritesSchemaValidNDJSON is the feature's first verification step:
 // `gumption sim --out=- --rate=100 --duration=5s` writes NDJSON whose every
-// line validates against schema/event.v1.json (and the Go validator).
+// line validates against schema/event.v1.json (and the Go validator). The
+// exact command uses a random seed, so failures print stderr, which holds
+// the seed and start to replay it; a pinned run checks the same.
 func TestSimWritesSchemaValidNDJSON(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	if code := run([]string{"sim", "--out=-", "--rate=100", "--duration=5s"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("exit code %d, stderr %q", code, stderr.String())
-	}
 	schema := compileEventSchema(t)
-	sc := bufio.NewScanner(&stdout)
+	for name, args := range map[string][]string{
+		"feature command": {"sim", "--out=-", "--rate=100", "--duration=5s"},
+		"pinned":          {"sim", "--out=-", "--rate=100", "--duration=5s", "--seed=2026", "--start=2026-12-01T00:00:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stdout, stderr bytes.Buffer
+			if code := run(args, &stdout, &stderr); code != 0 {
+				t.Fatalf("exit code %d, stderr %q", code, stderr.String())
+			}
+			if !strings.Contains(stderr.String(), "seed ") {
+				t.Errorf("stderr %q does not report the seed", stderr.String())
+			}
+			checkSchemaValid(t, schema, &stdout, stderr.String())
+		})
+	}
+}
+
+// checkSchemaValid validates every NDJSON line; replay names the run in
+// failure messages (its stderr: the seed and start).
+func checkSchemaValid(t *testing.T, schema *jsonschema.Schema, r io.Reader, replay string) {
+	t.Helper()
+	sc := bufio.NewScanner(r)
 	sc.Buffer(nil, 1<<20)
 	lines := 0
 	for sc.Scan() {
 		lines++
 		v, err := jsonschema.UnmarshalJSON(bytes.NewReader(sc.Bytes()))
 		if err != nil {
-			t.Fatalf("line %d is not JSON: %v", lines, err)
+			t.Fatalf("%s: line %d is not JSON: %v", replay, lines, err)
 		}
 		if err := schema.Validate(v); err != nil {
-			t.Fatalf("line %d fails the schema: %v\n%s", lines, err, sc.Text())
+			t.Fatalf("%s: line %d fails the schema: %v\n%s", replay, lines, err, sc.Text())
 		}
 		if _, err := domain.ParseEvent(sc.Bytes()); err != nil {
-			t.Fatalf("line %d fails ParseEvent: %v", lines, err)
+			t.Fatalf("%s: line %d fails ParseEvent: %v", replay, lines, err)
 		}
 	}
 	if err := sc.Err(); err != nil {
@@ -64,10 +83,7 @@ func TestSimWritesSchemaValidNDJSON(t *testing.T) {
 	}
 	// About 100 runs a second for 5 seconds, two or more events each.
 	if lines < 800 {
-		t.Errorf("%d lines, want at least 800", lines)
-	}
-	if !strings.Contains(stderr.String(), "seed ") {
-		t.Errorf("stderr %q does not report the random seed", stderr.String())
+		t.Errorf("%s: %d lines, want at least 800", replay, lines)
 	}
 }
 
@@ -140,14 +156,14 @@ func TestSimPostsToURL(t *testing.T) {
 	defer srv.Close()
 	t.Setenv(simIngestKeyEnv, "env-key")
 	var stdout, stderr bytes.Buffer
-	code := run([]string{"sim", "--url=" + srv.URL + "/ingest/v1/events", "--duration=2s", "--seed=3"}, &stdout, &stderr)
+	code := run([]string{"sim", "--url=" + srv.URL + "/ingest/v1/events", "--duration=2s", "--seed=3", "--start=2026-12-01T00:00:00Z"}, &stdout, &stderr)
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 	if stdout.Len() != 0 || events == 0 || !strings.Contains(stderr.String(), "events") {
 		t.Fatalf("stdout %d bytes, %d events posted, stderr %q", stdout.Len(), events, stderr.String())
 	}
-	code = run([]string{"sim", "--url=" + srv.URL + "/wrong", "--duration=1s"}, &stdout, &stderr)
+	code = run([]string{"sim", "--url=" + srv.URL + "/wrong", "--duration=1s", "--seed=3", "--start=2026-12-01T00:00:00Z"}, &stdout, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "400") {
 		t.Fatalf("a rejected POST: exit %d, stderr %q", code, stderr.String())
 	}
@@ -168,6 +184,7 @@ func TestSimFlagErrors(t *testing.T) {
 		{"bad start", []string{"--start=yesterday"}, 1, "--start"},
 		{"early start", []string{"--start=1970-01-01T00:00:00Z"}, 1, "1971"},
 		{"long duration", []string{"--duration=1000000h"}, 1, "100 years"},
+		{"window before 1971", []string{"--duration=876000h"}, 1, "reaches back before 1971"},
 		{"zero rate", []string{"--rate=0"}, 1, "rate"},
 		{"missing profile", []string{"--profile=/does/not/exist.json"}, 1, "exist.json"},
 		{"bad out", []string{"--out=/does/not/exist/events.ndjson", "--duration=1s"}, 1, "exist"},
@@ -180,6 +197,25 @@ func TestSimFlagErrors(t *testing.T) {
 				t.Fatalf("exit %d, stderr %q; want %d and %q", code, stderr.String(), tt.wantCode, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestSimNeverPrintsTheIngestKey(t *testing.T) {
+	t.Setenv(simIngestKeyEnv, "supersecret-key")
+	for _, args := range [][]string{{"sim", "-h"}, {"sim", "--bogus"}, {"sim", "extra"}} {
+		var stdout, stderr bytes.Buffer
+		run(args, &stdout, &stderr)
+		if strings.Contains(stdout.String()+stderr.String(), "supersecret") {
+			t.Errorf("%v printed the ingest key: %q", args, stderr.String())
+		}
+	}
+	f, code := parseSimFlags(nil, io.Discard)
+	if code >= 0 || f.key != "supersecret-key" {
+		t.Errorf("key %q from the environment, want it read after parsing", f.key)
+	}
+	f, _ = parseSimFlags([]string{"--key=flag-key"}, io.Discard)
+	if f.key != "flag-key" {
+		t.Errorf("key %q, want --key to win over the environment", f.key)
 	}
 }
 

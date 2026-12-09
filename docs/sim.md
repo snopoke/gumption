@@ -51,7 +51,7 @@ A failed attempt looks like this (one line in the output):
 | `--rate N` | `10` | Runs enqueued per second, on average (a Poisson process). |
 | `--duration D` | `1m` | Runs are enqueued during this window (Go duration: `30s`, `2h`). |
 | `--start T` | now − duration; now with `--realtime` | RFC 3339 start of the window. |
-| `--realtime` | off | Send each event at its timestamp, as a live system would. Without it, every event is written at once (a backfill). |
+| `--realtime` | off | Send each event at its timestamp, as a live system would; buffered events are flushed at least every 2 s. Without it, every event is written at once (a backfill). |
 | `--seed N` | random | Seed of the random source. The seed in use is printed on stderr. |
 | `--profile FILE` | built-in | Workload profile (below). |
 | `--print-profile` | | Print the profile in use as JSON and exit. |
@@ -62,7 +62,9 @@ reaches a final state: `succeeded`, `failed`, `revoked` or `rejected`.
 Events are written in timestamp order.
 
 **Determinism.** The same `--seed`, `--start`, `--rate`, `--duration` and
-profile always produce byte-identical output, event IDs included. Without
+profile always produce byte-identical output, event IDs included, with the
+same Go version (`math/rand/v2` does not promise its value streams across Go
+releases; the toolchain is pinned in `mise.toml`). Without
 `--seed` and `--start`, each run differs; copy the seed from stderr to repeat
 one.
 
@@ -126,7 +128,7 @@ A minimal profile:
 | `duration`, `wait` | Log-normal distributions of run time and of the time between `enqueued` and `started`, given by median and p95 in milliseconds. |
 | `failure_rate` | Probability that an attempt raises an error. |
 | `retry_rate`, `max_retries` | Probability that a failing attempt is retried (`retried`, then a new attempt with backoff of about 1 s, doubling per attempt, at most 10 minutes), up to `max_retries` times. Otherwise it ends `failed`. |
-| `revoke_rate` | Probability that a run is revoked while still queued. |
+| `revoke_rate` | Probability that an attempt is revoked while still queued (which ends the run). |
 | `reject_rate` | Probability that a worker rejects an attempt as soon as it starts. |
 | `slow_rate`, `slow_factor` | Probability that an attempt takes `slow_factor` (1 to 1000) times longer: the slow outliers. |
 | `errors` | Exceptions a failure raises, picked uniformly; `RuntimeError` when empty. Stacks have Celery's tracer frame and the in-app task function; the fingerprint is left to the server. |

@@ -139,15 +139,17 @@ func (c *fakeClock) Sleep(_ context.Context, d time.Duration) error {
 	return nil
 }
 
-// flushCounter records how many lines were written before each flush.
+// flushCounter records when each flush happened.
 type flushCounter struct {
-	lines   int
-	flushes []int
+	clock   *fakeClock
+	flushes []time.Time
 }
 
-func (f *flushCounter) Write(context.Context, []byte) error { f.lines++; return nil }
+func (f *flushCounter) Write(context.Context, []byte) error { return nil }
 func (f *flushCounter) Flush(context.Context) error {
-	f.flushes = append(f.flushes, f.lines)
+	if f.clock != nil {
+		f.flushes = append(f.flushes, f.clock.now)
+	}
 	return nil
 }
 
@@ -159,7 +161,7 @@ func TestStreamPacesEventsToTheirTimestamps(t *testing.T) {
 		t.Fatal(err)
 	}
 	clock := &fakeClock{now: testStart}
-	sink := &flushCounter{}
+	sink := &flushCounter{clock: clock}
 	n, err := sim.Stream(context.Background(), g, sink, &sim.Pacing{Now: clock.Now, Sleep: clock.Sleep})
 	if err != nil || n != len(events) {
 		t.Fatalf("Stream = %d, %v; want %d events", n, err, len(events))
@@ -167,8 +169,16 @@ func TestStreamPacesEventsToTheirTimestamps(t *testing.T) {
 	if !clock.now.Equal(events[len(events)-1].TS) {
 		t.Errorf("clock ends at %v, want the last event's time %v", clock.now, events[len(events)-1].TS)
 	}
-	if len(clock.sleeps) == 0 || len(sink.flushes) != len(clock.sleeps)+1 {
-		t.Errorf("%d sleeps and %d flushes, want a flush before each sleep and one at the end", len(clock.sleeps), len(sink.flushes))
+	// Events are batched (fewer flushes than waits), but none waits in the
+	// sink much longer than FlushInterval: a wait shorter than the interval
+	// follows a flush that was due at most one interval earlier.
+	if len(sink.flushes) < 2 || len(sink.flushes) >= len(clock.sleeps) {
+		t.Errorf("%d flushes for %d sleeps, want batching with at least 2 flushes", len(sink.flushes), len(clock.sleeps))
+	}
+	for i := 1; i < len(sink.flushes); i++ {
+		if gap := sink.flushes[i].Sub(sink.flushes[i-1]); gap >= 2*sim.FlushInterval {
+			t.Errorf("flushes %d and %d are %v apart, want under %v", i-1, i, gap, 2*sim.FlushInterval)
+		}
 	}
 }
 
@@ -184,6 +194,20 @@ func TestStreamStopsWhenSleepFails(t *testing.T) {
 	}
 	if _, err := sim.Stream(context.Background(), g, &flushCounter{}, pacing); !errors.Is(err, stop) {
 		t.Fatalf("Stream error %v, want %v", err, stop)
+	}
+}
+
+func TestStreamStopsWhenContextIsDone(t *testing.T) {
+	g, err := sim.New(sim.DefaultProfile(), sim.Options{Start: testStart, Duration: 10 * time.Hour, Rate: 10_000, Seed: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var buf bytes.Buffer
+	n, err := sim.Stream(ctx, g, sim.NewWriterSink(&buf), nil)
+	if !errors.Is(err, context.Canceled) || n != 0 {
+		t.Fatalf("Stream = %d, %v; want 0 events and context.Canceled", n, err)
 	}
 }
 
