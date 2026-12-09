@@ -388,8 +388,8 @@
       "area": "sim",
       "title": "gumption sim synthetic workload generator",
       "user_visible_behavior": "`gumption sim` emits realistic protocol-v1 events (multiple task types, queues, tenants, failures, retries, slow tasks) to stdout or to an ingest URL.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-jxk22g",
       "depends_on": [
         "m0-005"
       ],
