@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -68,7 +69,7 @@ func TestServeAnswersHealthz(t *testing.T) {
 		t.Errorf("exit code after the listener closed = %d, want 1", code)
 	}
 	out := stderr.String()
-	if !strings.Contains(out, "serving the API on http://"+ln.Addr().String()) {
+	if !strings.Contains(out, "serving the API and web UI on http://"+ln.Addr().String()) {
 		t.Errorf("stderr = %q, want the listen address", out)
 	}
 	if !strings.Contains(out, net.ErrClosed.Error()) {
@@ -108,5 +109,37 @@ func TestHTTPServerHasTimeouts(t *testing.T) {
 	s := newHTTPServer(http.NotFoundHandler())
 	if s.ReadHeaderTimeout <= 0 || s.ReadTimeout <= 0 || s.IdleTimeout <= 0 {
 		t.Errorf("timeouts unset: %+v", s)
+	}
+}
+
+func TestRoutesSplitAPIFromUI(t *testing.T) {
+	named := func(name string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			if _, err := io.WriteString(w, name); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	h := routes(named("api"), named("ui"))
+	tests := map[string]string{
+		"/api/v1/projects":  "api",
+		"/api/v2/anything":  "api",
+		"/api/":             "api",
+		"/ingest/v1/events": "api",
+		"/healthz":          "api",
+		"/readyz":           "api",
+		"/":                 "ui",
+		"/projects/acme":    "ui",
+		"/healthz/extra":    "ui",
+		"/apis":             "ui",
+		"/assets/index.js":  "ui",
+	}
+	for target, want := range tests {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if got := rec.Body.String(); got != want {
+			t.Errorf("GET %s went to %q, want %q", target, got, want)
+		}
 	}
 }

@@ -24,7 +24,8 @@ if [ -f mise.toml ]; then
   eval "$mise_env"
 fi
 if [ -f go.mod ]; then go mod download; fi
-if [ -f web/package-lock.json ]; then (cd web && npm ci --no-audit --no-fund); fi
+# Same stamp as `just check` uses, so the check does not install twice.
+if [ -f web/package-lock.json ]; then just web-deps; fi
 if [ -f sdk/python/pyproject.toml ] && command -v uv >/dev/null 2>&1; then (cd sdk/python && uv sync); fi
 
 echo "==> Running baseline verification"

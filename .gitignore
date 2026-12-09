@@ -3,7 +3,9 @@
 # `go build` in the root writes the binary here; never commit it.
 /gumption
 /dist/
-/web/dist/
+# The SPA build; .gitkeep stays so go:embed (web/embed.go) has a file.
+/web/dist/*
+!/web/dist/.gitkeep
 /web/node_modules/
 coverage.out
 *.test
@@ -23,3 +25,5 @@ __pycache__/
 # Playwright / test artifacts (evidence that matters is committed under docs/evidence/)
 /test-results/
 /playwright-report/
+/web/test-results/
+/web/playwright-report/

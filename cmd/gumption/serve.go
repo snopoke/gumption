@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/snopoke/gumption/internal/api/server"
+	"github.com/snopoke/gumption/web"
 )
 
 // defaultListen is where `gumption serve` listens unless --listen says
@@ -22,7 +23,7 @@ const defaultListen = ":8080"
 func runServe(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("gumption serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	listen := fs.String("listen", defaultListen, "`address` (host:port) to serve the API on")
+	listen := fs.String("listen", defaultListen, "`address` (host:port) to serve the API and web UI on")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -45,11 +46,26 @@ func runServe(args []string, stderr io.Writer) int {
 // graceful shutdown yet: that needs a supervised goroutine from
 // internal/platform, which arrives with the first long-running worker.
 func serve(ln net.Listener, stderr io.Writer) int {
-	srv := newHTTPServer(server.New(server.Options{}))
-	logf(stderr, "gumption: serving the API on http://%s\n", ln.Addr())
+	srv := newHTTPServer(routes(server.New(server.Options{}), web.Handler()))
+	logf(stderr, "gumption: serving the API and web UI on http://%s\n", ln.Addr())
 	err := srv.Serve(ln)
 	logf(stderr, "gumption serve: %v\n", err)
 	return 1
+}
+
+// routes sends the public API's paths to apiHandler and everything else to
+// the web UI. The API's paths are fixed by its contract
+// (docs/api/conventions.md): resources under /api/ and /ingest/, and the
+// probes /healthz and /readyz. Unknown paths under the API prefixes stay
+// with the API, which answers them with problem details, so a typo in a
+// script never gets the SPA's HTML.
+func routes(apiHandler, ui http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	for _, p := range []string{"/api/", "/ingest/", "/healthz", "/readyz"} {
+		mux.Handle(p, apiHandler)
+	}
+	mux.Handle("/", ui)
+	return mux
 }
 
 // newHTTPServer sets the timeouts that protect the server from slow clients.
