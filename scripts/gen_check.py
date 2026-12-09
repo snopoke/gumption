@@ -11,7 +11,12 @@ there, and compares every file under each generated directory, both ways:
            or the contract changed and `just gen` was not run);
 - missing: `just gen` writes a file the repo does not have;
 - extra:   the repo has a file in a generated directory that `just gen` does
-           not write (for example the output of a removed generator).
+           not write (for example the output of a removed generator);
+- claims:  a Go file outside the generated directories has the standard
+           "// Code generated ... DO NOT EDIT." header before its package
+           clause (read as scripts/check_nolint.py reads it). golangci-lint
+           skips such files, so a hand-written file could escape lint by
+           claiming the header.
 
 The project itself is never modified. Generated directories hold generated
 files only; hand-written code goes elsewhere.
@@ -26,6 +31,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_nolint import is_generated  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -82,6 +90,22 @@ def compare(gen_dir: str, regenerated: dict[str, bytes], committed: dict[str, by
     return problems
 
 
+def false_claims(root: Path, gen_dirs: tuple[str, ...]) -> list[str]:
+    """Go files outside gen_dirs whose header says they are generated."""
+    problems = []
+    for rel in project_files(root):
+        if not rel.endswith(".go") or any(rel.startswith(d + "/") for d in gen_dirs):
+            continue
+        try:
+            text = (root / rel).read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if is_generated(text):
+            problems.append(f"claims: {rel} has the generated-code header but is outside "
+                            f"the generated directories ({', '.join(gen_dirs)}); lint skips it")
+    return problems
+
+
 def check(root: Path, gen_cmd: tuple[str, ...] = GEN_CMD,
           gen_dirs: tuple[str, ...] = GENERATED_DIRS,
           linked: tuple[str, ...] = LINKED_DIRS) -> list[str]:
@@ -91,7 +115,7 @@ def check(root: Path, gen_cmd: tuple[str, ...] = GEN_CMD,
         res = subprocess.run(list(gen_cmd), cwd=copy, capture_output=True, text=True)
         if res.returncode != 0:
             return [f"`{' '.join(gen_cmd)}` failed (exit {res.returncode}):\n{res.stdout}{res.stderr}"]
-        problems = []
+        problems = false_claims(root, gen_dirs)
         for d in gen_dirs:
             problems += compare(d, snapshot(copy / d), snapshot(root / d))
         return problems
