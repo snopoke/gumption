@@ -11,32 +11,13 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
+- Databases (m0-008 `passing` on PR #31, reviewer Accept, waiting on the owner's merge): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker, not in `just check` or CI until m0-009). In a cloud sandbox, start Docker with `dockerd &` first.
 - Features passing: 10 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30).
 - Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check` until CI installs a browser (m0-009).
-- PR #29 (`claude/m0-006-1796789915`): on the owner's instruction, main was merged in with every conflict resolved to main's m0-006, and the duplicate implementation was dropped. It now carries only a gen-check addition: a Go file outside the generated directories that claims the generated header fails `just gen-check` (closes the Session 006 risk). Agent-owned paths only.
 - Open human decisions: none.
 - Current blocker: none.
 
 ## Session Log
-
-### Session 011
-
-- Date: 2026-12-08
-- Goal: m0-015 "Arch check for packages whose files are all behind build constraints".
-- Completed (PR #26, branch `sk/funny-bohr-pzype5`):
-  - `scripts/arch.py`, run by `just arch`. The host run works on a temporary copy where each directory that loads no file for the host gets an empty stub (`zz_arch_deepscan_stub.go`). When no directory needs a stub, go-arch-lint runs on the project in place, so today's tree behaves as before. The script then runs go-arch-lint once more for each configuration that the non-test files behind constraints need. It picks configurations with `lint_constraints.build_plan`, and passes tags through `GOFLAGS`. Each extra run uses its own stubbed copy. A file that no configuration loads fails by name.
-  - `scripts/arch_canaries.py`: 6 build-constraint cases through `scripts/arch.py`, plus a control showing that plain go-arch-lint still aborts. The cases are: tag-only, GOOS-only, prod plus !prod, a forbidden import, a forbidden injection that only deep scan sees under `-tags prod`, and an unloadable file. Each case also checks that the output names project paths, not the temporary copy. `scripts/test_arch.py`: 6 unit tests.
-- Agent decisions:
-  - No `.go-arch-lint.yml` change. A per-component `deepScan: false` would need an entry for every such package and would weaken the check. A stub plus extra runs keeps deep scan on for every file.
-  - Test files are not planned: deep scan never loads tests (go/packages `Tests` is off). Their imports are checked by the host run.
-  - Directories that hold only the ruleguard rules files (`tools/ruleguard`, deep scan off) are not stubbed. This keeps the in-place run for today's tree.
-  - The `human_gate` says the owner approves, so the PR is left for the owner even though it touches only agent-owned paths (same as m0-014).
-- Verification run: see m0-015 `evidence`. Mutation check: dropping the extra runs, the stubs, stubbing under extra configurations, GOOS, the unloadable failure, or the path rewrite each fails `just arch-canaries`.
-- Review: round 1 **Block**. The handoff was not updated, and stubbing under an extra configuration had no canary (the prod plus !prod case now covers it). Optional findings taken: a path-rewrite assertion, a stricter GOOS canary, and the nested-module and node_modules limits documented. Round 2 **Revise**: the stricter GOOS canary rejected trees with other stubbed packages, so step 1 failed (`just check` exit 1). Fixed: the regex now only excludes the canary package from the windows stub list, and every case runs with an unrelated tag-only package present. Round 3: **Accept** (all 2s).
-- Known risk or unresolved issue:
-  - An extra-configuration run deep-scans every package that loads in that configuration. A package that does not type-check there (other than one with no file, which is stubbed) fails the run.
-  - A nested module that holds only tagged files fails with go-arch-lint's raw error, not a named line.
-- Next best step: owner merges PR #26, then the next ready feature in `feature_list.json`.
 
 ### Session 012
 
@@ -122,4 +103,29 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Verification run: `./init.sh` exit 0 on the merged tree. Canary: a hand-written `cmd/gumption/sneaky.go` with the header made `just gen-check` fail with `claims: cmd/gumption/sneaky.go ...`; removed.
 - Lesson for agents: two builder sessions took the same feature (m0-006) at the same time. Before starting, check open PRs and branches for the feature as well as `feature_list.json` on `main`; an `owner` set only on an unmerged branch is invisible to a session started from `main`.
 - Review round 3 (73df3c2) was **Revise**: a header after a leading `/* ... */` escaped, because `check_nolint.is_generated` stops at block comments while `go/ast.IsGenerated` and golangci-lint do not. The owner merged #29 at 73df3c2 before the fix was pushed, so the fix went in a follow-up PR: gen_check's own looser `claims_generated` (any "Code generated ... DO NOT EDIT" line before `package` counts), and tests for block comments, CRLF, same-prefix directories and non-Go files.
-- Next best step: m0-008 (PR #31 open from another session) or the next ready feature not already in an open PR.
+- Next best step: m0-008 (Session 016).
+
+### Session 016
+
+- Date: 2026-12-09
+- Goal: m0-008 "Dev dependencies, migrations framework, and integration test harness" (scheduled builder; no open PRs at start, so no overlap).
+- Completed (PR #31, branch `sk/awesome-euler-8y3ob9`):
+  - `compose.yaml` (PostgreSQL 18-alpine, ClickHouse 25.8, ports on 127.0.0.1, dev-only credentials) and `deploy/clickhouse/low-memory{,-users}.xml`.
+  - `schema/postgres/00001_init.sql`, `schema/clickhouse/00001_init.sql` (no-op; goose creates `goose_db_version`); `schema/embed.go` (package `schema`, only `cmd` imports it: ADR 0003 proposed, `.go-arch-lint.yml` component, arch canaries extended).
+  - `internal/metastore/postgres`: `Open`, `Migrate` (session advisory lock `MigrationLockKey` = first 8 bytes of sha256("gumption:migrate"), goose Provider, steps run under the lock), sqlc output `sqlcgen/`. `internal/eventstore/clickhouse`: `Open`, `Migrate`.
+  - `gumption migrate` (cmd/gumption/migrate.go), `just db-up|db-down|migrate|test-integration`, sqlc pinned in `mise.toml`, `just gen`/`gen-check` cover sqlc.
+  - Integration tests (tag `integration`): `pgtest`/`chtest` helpers read the image from `compose.yaml`; lock tests use a gate advisory lock so overlap is deterministic.
+  - Docs: `docs/dev/databases.md`, module `AGENTS.md`, README, `docs/evidence/m0-008/verification.md`.
+- Agent decisions:
+  - pgx v5 (pool) for PostgreSQL; goose gets a `database/sql` wrapper (`stdlib.OpenDBFromPool`). sqlc emits pgx/v5 code.
+  - One PostgreSQL lock covers both stores: ClickHouse has none, so `postgres.Migrate` takes steps and cmd passes the ClickHouse migrations as one.
+  - Own lock instead of goose's `lock.NewPostgresSessionLocker`: the lock has to span the ClickHouse step too, and the tests need the key.
+  - DSNs come from flags, then `$GUMPTION_POSTGRES_DSN`/`$GUMPTION_CLICKHOUSE_DSN`, then the compose defaults, resolved after parsing so `-h` never prints a password from the environment. The configuration file (m1-001) replaces the variables.
+  - Migrations at `serve` startup are deferred to the first feature that gives `serve` a database.
+  - The first sqlc query is `ServerVersionNum` (no tables exist yet).
+  - The compose file sets no `nofile` ulimit (the sandbox cannot raise it; ClickHouse only warns).
+- Verification run: see m0-008 `evidence` and `docs/evidence/m0-008/verification.md`. Mutations: a no-op lock fails 4 lock tests; editing sqlc output or a query without `just gen` fails `just gen-check`.
+- Lesson for agents: the first concurrency test raced two goroutines and the control (no lock) passed only sometimes. Make overlap deterministic: hold a gate lock inside the migration and wait for `pg_stat_activity` to show the waiters. Give each migrator its own pool, or they starve each other.
+- Known risk or unresolved issue: `just test-integration` needs Docker and is not in CI yet (m0-009). Integration-test containers take about 10 s per package.
+- Review: round 1 **Accept** (all 2s, fresh subagent). Optional findings left as follow-ups in the m0-008 `notes`: no test asserts that cmd runs the ClickHouse step inside the lock; duplicated compose-image regex; the cancel test's deadline also covers `pool.Acquire`.
+- Next best step: the owner merges PR #31 (human-owned paths). Then m0-009 (CI, which must run `just test-integration` and `just e2e`).

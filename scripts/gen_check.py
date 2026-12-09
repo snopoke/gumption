@@ -38,7 +38,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 # Directories whose every file `just gen` writes. Add one with each generator.
-GENERATED_DIRS = ("internal/api/gen", "web/src/api/gen")
+GENERATED_DIRS = ("internal/api/gen", "web/src/api/gen", "internal/metastore/postgres/sqlcgen")
 
 # Installed dependencies a generator needs, linked into the copy (git ignores
 # them, so they are not copied): openapi-typescript runs from web/node_modules.

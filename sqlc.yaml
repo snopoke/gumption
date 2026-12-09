@@ -1,0 +1,15 @@
+# sqlc: typed Go for the hand-written PostgreSQL queries of the metastore.
+# `just gen` runs it; `just gen-check` fails if its output is stale.
+# Schema: the goose migrations (sqlc reads the Up sections only).
+version: "2"
+sql:
+  - engine: postgresql
+    schema: schema/postgres
+    queries: internal/metastore/postgres/queries
+    gen:
+      go:
+        package: sqlcgen
+        out: internal/metastore/postgres/sqlcgen
+        sql_package: pgx/v5
+        emit_interface: true
+        emit_empty_slices: true

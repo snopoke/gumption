@@ -321,8 +321,8 @@
       "area": "storage",
       "title": "Dev dependencies, migrations framework, and integration test harness",
       "user_visible_behavior": "`docker compose up` starts PostgreSQL and ClickHouse for development; goose migrations and sqlc are wired; integration tests run against real databases via testcontainers.",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "sk/awesome-euler-8y3ob9",
       "depends_on": [
         "m0-003"
       ],
@@ -334,8 +334,17 @@
         "`just test-integration` starts testcontainers and runs one Postgres and one ClickHouse round-trip test.",
         "Migrations are applied behind a Postgres advisory lock (test with two concurrent migrators)."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/31; details in docs/evidence/m0-008/verification.md",
+        "compose: `just db-up` healthy (postgres 36 MiB, clickhouse 93 MiB / 1 GiB); low-memory settings and no system log tables checked in system.server_settings and by TestServerUsesLowMemoryConfig",
+        "`go run ./cmd/gumption migrate` on fresh compose DBs: 00001_init.sql applied to both stores; rerun: 0 applied; TestMigrateCommand (cmd, integration)",
+        "sqlc in `just gen`; `just gen-check` covers internal/metastore/postgres/sqlcgen; editing sqlcgen/db.go or queries/server.sql without regenerating fails gen-check (stale)",
+        "`just test-integration` ok: postgres TestMigrateRoundTrip (pgx + sqlc), clickhouse TestMigrateRoundTrip, TestMigrateAppliesNewMigrations",
+        "Advisory lock: TestMigrateConcurrentMigrators + control TestConcurrentMigratorsWithoutLockConflict, TestMigrateWaitsForLock, TestMigrateStepsRunUnderLock, TestMigrateCancelWhileWaiting (-count=3 green; no-op lock mutation fails 4); two real `gumption migrate` processes: one applied, one 0",
+        "`just check` exit 0 (lint/arch include the 7 integration-tagged files; arch canaries 2113 forbidden imports)",
+        "Review round 1 (fresh subagent, docs/harness/evaluator-rubric.md): Accept, all 2s, no required fixes; recorded in the PR #31 description"
+      ],
+      "notes": "Migrations at `serve` startup are not wired yet (serve has no database); the first feature that gives serve a database runs postgres.Migrate there. `just test-integration` needs Docker; m0-009 adds it to CI. ADR 0003 (schema package imported only by cmd) is proposed in this PR. Reviewer follow-up (optional): no test asserts that cmd runs the ClickHouse migrations inside the PostgreSQL lock (only the library-level TestMigrateStepsRunUnderLock); pgtest/chtest duplicate the compose-image regex."
     },
     {
       "id": "m0-009",

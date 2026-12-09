@@ -43,16 +43,20 @@ _go-files:
     git ls-files -z --cached --others --exclude-standard -- '*.go' |
       while IFS= read -r -d '' f; do if [ -f "$f" ]; then printf '%s\0' "$f"; fi; done
 
-# Regenerate code from its contract, api/openapi.yaml: the Go server stubs in
-# internal/api/gen (config: api/oapi-codegen.yaml) and the TypeScript types
-# of the web client in web/src/api/gen (openapi-typescript; needs
-# `just web-deps`). Output directories are cleared first, so they hold
-# generated files only. Commit the result.
+# Regenerate code from its contracts. From api/openapi.yaml: the Go server
+# stubs in internal/api/gen (config: api/oapi-codegen.yaml) and the
+# TypeScript types of the web client in web/src/api/gen (openapi-typescript;
+# needs `just web-deps`). From schema/postgres and the queries in
+# internal/metastore/postgres/queries: the typed Go queries in
+# internal/metastore/postgres/sqlcgen (sqlc; config: sqlc.yaml). Output
+# directories are cleared first, so they hold generated files only. Commit
+# the result.
 gen:
-    rm -rf internal/api/gen web/src/api/gen
+    rm -rf internal/api/gen web/src/api/gen internal/metastore/postgres/sqlcgen
     mkdir -p internal/api/gen web/src/api/gen
     go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
     cd web && node_modules/.bin/openapi-typescript ../api/openapi.yaml --output src/api/gen/schema.gen.ts
+    sqlc generate --file sqlc.yaml
 
 # Fail if generated code differs from what `just gen` writes (hand edits,
 # or a contract change without regenerating). Runs `just gen` on a
@@ -119,6 +123,26 @@ arch-canaries:
 
 test:
     go test ./...
+
+# Integration tests (build tag `integration`) against real PostgreSQL and
+# ClickHouse servers that testcontainers starts in Docker, from the images
+# and ClickHouse config of compose.yaml. Needs a running Docker daemon. Runs
+# the unit tests too.
+test-integration:
+    go test -tags integration -count=1 ./...
+
+# Start the development databases (compose.yaml) and wait until healthy.
+db-up:
+    docker compose up -d --wait
+
+# Stop the development databases; `just db-down -v` also deletes their data.
+db-down *args:
+    docker compose down "$@"
+
+# Apply the migrations in schema/ to the development databases (or to
+# $GUMPTION_POSTGRES_DSN and $GUMPTION_CLICKHOUSE_DSN).
+migrate:
+    go run ./cmd/gumption migrate
 
 # Install the web dependencies (npm ci) unless web/node_modules already
 # matches web/package-lock.json and the pinned Node version.
