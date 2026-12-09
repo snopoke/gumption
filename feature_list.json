@@ -274,8 +274,14 @@
         "A test enumerates every OpenAPI operation and fails if any lacks x-permission.",
         "`curl localhost:PORT/healthz` against `go run ./cmd/gumption serve` returns 200."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "Step 1: api/openapi.yaml (3.1.0); TestSpecIsValidOpenAPI31, TestPathsUseVersionPrefix, TestErrorResponsesAreProblemDetails, TestSharedConventionsExist (internal/api/contract_test.go); docs/api/conventions.md",
+        "Step 2: `just gen` (oapi-codegen v2.9.0 strict-server, std-http-server) -> internal/api/gen/server.gen.go; `just check` runs gen-check (scripts/gen_check.py regenerates on a copy, fails on stale/missing/extra); scripts/test_gen_check.py (10 tests)",
+        "Step 3 canary 2026-12-09: edited Ok=\"okay\" in internal/api/gen/server.gen.go -> `just check` exit 1, 'stale: internal/api/gen/server.gen.go'; spec summary edit without `just gen` -> gen-check exit 1; both reverted, gen-check ok",
+        "Step 4: TestEveryOperationDeclaresPermission (internal/api/contract_test.go); canary: removing x-permission from /readyz fails it ('GET /readyz: no x-permission'); reverted",
+        "Step 5: `go run ./cmd/gumption serve --listen 127.0.0.1:18080`; `curl -i 127.0.0.1:18080/healthz` -> 200 {\"status\":\"ok\"}; /readyz 200; /api/v1/nope 404 problem+json. Test: TestServeAnswersHealthz (cmd/gumption)"
+      ],
+      "notes": "Also applies D-011 (C). Responses validated against the spec with kin-openapi openapi3filter (internal/api/server tests). serve has no graceful shutdown yet (needs a platform goroutine helper). Owner merges (human-owned paths)."
     },
     {
       "id": "m0-007",
