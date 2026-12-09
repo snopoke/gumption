@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: on PR #29 (`claude/m0-006-1796789915`): `api/openapi.yaml` (OpenAPI 3.1) with `/healthz`, `/readyz` and the shared conventions; `just gen` regenerates `internal/api/gen`; `just gen-check` (part of `just check`) fails on any drift; `gumption serve --addr` answers `/healthz` 200 and shuts down on SIGTERM. D-011 option C is applied on the same branch. `just check` is green.
+- What is currently working: m0-006 is `passing` (reviewer Accept in round 2, CI green on 285ff22), on PR #29 (`claude/m0-006-1796789915`): `api/openapi.yaml` (OpenAPI 3.1) with `/healthz`, `/readyz` and the shared conventions; `just gen` regenerates `internal/api/gen`; `just gen-check` (part of `just check`) fails on any drift; `gumption serve --addr` answers `/healthz` 200 and shuts down on SIGTERM. D-011 option C is applied on the same branch. `just check` is green.
 - What verification actually ran: all five m0-006 steps (pointers in its `evidence`), plus gen-check canaries for a hand-edited generated file, a hand-written file claiming the generated header, and a spec change without regenerating.
 
 ## Changed This Session
@@ -22,8 +22,9 @@
 
 ## Next Best Step
 
-- If PR #29 is waiting for review: act on the reviewer's verdict (recorded in the PR description). After Accept, the owner merges it.
-- m0-007 depends on m0-006. While #29 is open, take the next ready feature in `feature_list.json` that does not depend on m0-006.
+- PR #29 is ready and waits for the owner's merge (human-owned paths). Do not merge it.
+- Review nit to fold into the next API change: `pathItemFields` in `internal/api/contract_test.go` should also accept `x-` extension keys.
+- m0-007 depends on m0-006. While #29 is open, take the next ready feature that does not depend on it (m0-008, per the session brief).
 - What must not change: `docs/design.md`, `api/openapi.yaml` and the lint limits, unless the owner approves.
 
 ## Commands

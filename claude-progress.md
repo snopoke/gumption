@@ -11,8 +11,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 8 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27).
-- m0-006: `in_progress` on PR #29 (`claude/m0-006-1796789915`), under review. `api/openapi.yaml` (3.1) with `/healthz`, `/readyz` and the conventions; `just gen` (oapi-codegen 2.9.0, a go.mod `tool`) writes `internal/api/gen`; `just gen-check` (in `just check`) fails on drift; `gumption serve --addr` serves `internal/api/httpapi`. Human-owned paths: the owner merges.
+- Features passing: 9 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27; m0-006 on PR #29).
+- m0-006: `passing` on PR #29 (`claude/m0-006-1796789915`), reviewer Accept in round 2; waits for the owner's merge. `api/openapi.yaml` (3.1) with `/healthz`, `/readyz` and the conventions; `just gen` (oapi-codegen 2.9.0, a go.mod `tool`) writes `internal/api/gen`; `just gen-check` (in `just check`) fails on drift; `gumption serve --addr` serves `internal/api/httpapi`. Human-owned paths: the owner merges.
 - D-011 answered (C) and applied on PR #29: every module may import `platform`, every module except `platform` may import `domain`. Until #29 merges, `main` still enforces the old table.
 - Open human decisions: none.
 - Current blocker: none. m0-007 (web skeleton) depends on m0-006 and so waits for PR #29.
@@ -128,6 +128,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - `x-permission` format: `public` or `<resource>:<action>`. Every operation's `default` response must be the Problem response.
   - `/readyz` never puts a check's error text in the response (it can name hosts); it is logged.
   - `serve` default `:8080`, `--addr` flag only, until the config feature (m1-001).
-- Verification run: see m0-006 `evidence`.
+- Verification run: see m0-006 `evidence`. CI `verify` green on 285ff22.
+- Review: round 1 **Revise** (the "Design cell" lines in 9 module AGENTS.md files still quoted the old table; `internal/identity/AGENTS.md` was missing from the human-owned list; wrong coverage figure). Its optional mutants were fixed too, which exposed a real gap: the generated 503 lacked `nosniff`, so it is now set on every response. Round 2: **Accept** (all 2s). Nit for later: `contract_test.go` should accept `x-` keys on path items.
+- Lesson for agents: a loop in a test over the same list the code uses cannot catch a mutation of that list; spell the expected values out.
 - Known risk or unresolved issue: until #29 merges, the D-011 change is not on `main`; a feature branched from `main` meanwhile still sees the old import rules.
-- Next best step: reviewer verdict on #29; after Accept the owner merges it (human-owned paths).
+- Next best step: the owner merges #29. Meanwhile the next ready feature that does not depend on m0-006 (m0-008).

@@ -261,7 +261,7 @@
       "area": "api",
       "title": "OpenAPI skeleton with generated server and drift check",
       "user_visible_behavior": "api/openapi.yaml exists with /healthz, /readyz and the shared conventions; Go server stubs are generated from it, and CI fails if generated code is stale.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "claude/m0-006-1796789915",
       "depends_on": [
         "m0-003"
@@ -281,9 +281,10 @@
         "Step 3 canary: hand edit of server.gen.go -> `just check` exit 1 ('differs from just gen output'); reverted. Also caught: hand-written file with generated header, spec change without regen.",
         "Step 4: TestEveryOperationFollowsConventions; deleting one x-permission -> go test ./internal/api FAIL; restored. TestCheckerCatchesBrokenOperations covers 9 broken cases.",
         "Step 5: `go run ./cmd/gumption serve` + `curl localhost:8080/healthz` -> 200 {\"status\":\"ok\"}; SIGTERM -> stopped. TestServeAnswersHealthzAndShutsDown.",
-        "`mise exec -- just check` exit 0; coverage (go test -cover ./internal/api/httpapi) 96.2% after round 1 fixes, cmd/gumption 78.5%."
+        "`mise exec -- just check` exit 0; coverage (go test -cover ./internal/api/httpapi) 96.2% after round 1 fixes, cmd/gumption 78.5%.",
+        "Review: round 1 Revise (design-cell lines, identity path), round 2 Accept on 285ff22 (all 2s). CI verify green: https://github.com/snopoke/gumption/actions/runs/48231011798"
       ],
-      "notes": "Also carries D-011 (C). Human-owned paths: api/openapi.yaml, .go-arch-lint.yml, docs/design.md, docs/adr/0002, internal/identity/AGENTS.md. Follow-ups: m0-007 adds the TS client to `just gen` and its header to gen_check.py if not a Go header; serve's --addr moves to config in m1-001."
+      "notes": "Also carries D-011 (C). Human-owned paths: api/openapi.yaml, .go-arch-lint.yml, docs/design.md, docs/adr/0002, internal/identity/AGENTS.md. Follow-ups: m0-007 adds the TS client to `just gen` and its header to gen_check.py if not a Go header; serve's --addr moves to config in m1-001. Review nit for later: contract_test pathItemFields should accept x- extension keys when the first is needed."
     },
     {
       "id": "m0-007",
