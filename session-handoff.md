@@ -18,12 +18,12 @@
 - Risk for the next session:
   - An npm package with Go files that import a third-party Go module is still fine (copies drop `node_modules`), but a project file importing from `web/node_modules` fails `just arch` by design.
   - The PR touches human-owned paths (`.go-arch-lint.yml`, `.github/CODEOWNERS`, `web/.dependency-cruiser.cjs`, `web/eslint.config.js`, `web/tsconfig*.json`); only the owner merges it.
-  - PR #29 duplicates m0-006 (already merged via #28); left for the owner.
+  - Two sessions built m0-006 in parallel (#28 and #29). Check open PRs and branches before picking a feature.
 
 ## Next Best Step
 
-- If PR #30 (m0-007) is still open: wait for the owner's merge; do not merge it. If the owner asks for changes, fix them on the same branch and get a fresh reviewer Accept.
-- Then the lowest `priority` `not_started` feature whose dependencies are `passing`: m0-008 (dev dependencies, migrations, integration harness). m0-009 (CI) needs m0-007 merged.
+- PR #30 (m0-007) is merged. PR #29 now holds only the gen-check `claims:` addition (Session 015). After the reviewer's Accept the builder merges it, since it touches agent-owned paths only.
+- Then the lowest `priority` `not_started` feature whose dependencies are `passing`: m0-008 (dev dependencies, migrations, integration harness). m0-009 (CI) is unblocked now that m0-007 is merged.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands

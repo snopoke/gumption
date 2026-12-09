@@ -35,7 +35,9 @@ The API contract is [`api/openapi.yaml`](api/openapi.yaml) (conventions:
 [`docs/api/conventions.md`](docs/api/conventions.md)). `just gen` writes the Go
 server stubs into `internal/api/gen/` and the web client's TypeScript types
 into `web/src/api/gen/`; `just check` runs `just gen-check`, which regenerates
-on a temporary copy and fails if the committed code differs.
+on a temporary copy and fails if the committed code differs, or if a Go file
+outside the generated directories claims the `Code generated ... DO NOT EDIT.`
+header (lint skips such files).
 
 ### Web UI
 
