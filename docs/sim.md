@@ -59,7 +59,8 @@ A failed attempt looks like this (one line in the output):
 Runs are enqueued inside the window; their later events (start, heartbeats,
 retries, end) follow even when they fall after it, so every run in the output
 reaches a final state: `succeeded`, `failed`, `revoked` or `rejected`.
-Events are written in timestamp order. With `--realtime` the command runs
+Events are written in timestamp order. In a backfill the window ends now,
+so the last runs' later events carry timestamps in the future. With `--realtime` the command runs
 until the last run finishes, which can be long after `--duration` (slow
 tasks, retry backoff).
 

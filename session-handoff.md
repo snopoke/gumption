@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: on `sk/awesome-euler-jxk22g`, `gumption sim` generates realistic protocol-v1 task events (6 task types, 3 queues, 5 tenants, failures with stacks, retries, revocations, rejections, heartbeats, slow outliers) to stdout, a file (`--out`) or an ingest URL (`--url`, gzip NDJSON batches with a Bearer key). Output is byte-identical for the same `--seed`, `--start`, flags and profile. Docs: `docs/sim.md`.
+- What is currently working: m0-011 is `passing` (PR #32). `gumption sim` generates realistic protocol-v1 task events (6 task types, 3 queues, 5 tenants, failures with stacks, retries, revocations, rejections, heartbeats, slow outliers) to stdout, a file (`--out`) or an ingest URL (`--url`, gzip NDJSON batches with a Bearer key). Output is byte-identical for the same `--seed`, `--start`, flags and profile. Docs: `docs/sim.md`.
 - What verification actually ran: `go test ./cmd/gumption/...` (the feature's exact command validated line by line against `schema/event.v1.json` and `domain.ParseEvent`), `mise exec -- just check` exit 0. Pointers are in m0-011's `evidence`.
 
 ## Changed This Session
@@ -23,7 +23,7 @@
 
 ## Next Best Step
 
-- If this PR (m0-011) is not merged yet: finish its review and merge it (agent-owned paths only).
+- PR #32 (m0-011) has reviewer Accept (round 4) and is merged by the builder once CI is green; if it is still open, check why in its description.
 - Then: m0-009 (CI), now ready since m0-008 merged (PR #31). It must also run `just test-integration` (Docker is available on GitHub runners) and `just e2e`. Optional m0-008 reviewer follow-ups are in its `notes`.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
