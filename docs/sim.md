@@ -59,7 +59,17 @@ A failed attempt looks like this (one line in the output):
 Runs are enqueued inside the window; their later events (start, heartbeats,
 retries, end) follow even when they fall after it, so every run in the output
 reaches a final state: `succeeded`, `failed`, `revoked` or `rejected`.
-Events are written in timestamp order.
+Events are written in timestamp order. With `--realtime` the command runs
+until the last run finishes, which can be long after `--duration` (slow
+tasks, retry backoff).
+
+**Memory.** The generator holds one attempt of each run in flight and one
+pending heartbeat per attempt, so memory grows with the attempts in flight
+(about `--rate` × how long an attempt stays queued and running), not with
+retries, heartbeats or the length of the window. Measured peaks: a profile
+whose every run fails and retries 100 times, at `--rate=1000 --duration=1m`
+(18 million events), about 240 MB; the default profile at the maximum
+`--rate=1000000` for 5 s (16 million events), about 2.1 GB.
 
 **Determinism.** The same `--seed`, `--start`, `--rate`, `--duration` and
 profile always produce byte-identical output, event IDs included, with the

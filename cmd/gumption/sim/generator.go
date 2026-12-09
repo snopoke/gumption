@@ -24,6 +24,9 @@ type Options struct {
 const MaxRate = 1_000_000
 
 // Generator produces the events of the simulated runs in timestamp order.
+// It queues one attempt of a run at a time and one heartbeat per attempt,
+// so its memory grows with the attempts in flight (about rate × the time an
+// attempt spends queued and running), not with retries or heartbeats.
 // Runs are enqueued during the window of the Options; the later events of a
 // run (its start, retries and end) follow even when they fall after it.
 type Generator struct {
@@ -95,6 +98,9 @@ func (g *Generator) Next() (domain.Event, bool) {
 		hb := item.ev
 		hb.TS = next
 		g.emitHeartbeat(hb, item.every, item.until)
+	}
+	if r := item.retry; r != nil {
+		g.simulateAttempt(r.spec, r.attempt, r.at)
 	}
 	return item.ev, true
 }
@@ -175,12 +181,14 @@ func millis(ms float64) time.Duration { return time.Duration(ms * float64(time.M
 
 // queued is one pending event; seq breaks ties between equal timestamps in
 // the order the events were made, so the output is deterministic. A
-// heartbeat with every > 0 is followed by another until `until`.
+// heartbeat with every > 0 is followed by another until `until`; a retried
+// event with retry set opens the next attempt.
 type queued struct {
 	ev    domain.Event
 	seq   uint64
 	every time.Duration
 	until time.Time
+	retry *nextAttempt
 }
 
 // eventQueue is a min-heap of pending events by (timestamp, seq).

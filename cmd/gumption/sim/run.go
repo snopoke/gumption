@@ -22,25 +22,26 @@ type runSpec struct {
 	base domain.Event // task_id, task_name, queue, env and tags
 }
 
-// simulateRun queues every event of one run, from its first enqueue to its
-// terminal event, retries included.
+// nextAttempt is the attempt a retried event opens; Next simulates it when
+// it pops that event, so a run holds the events of one attempt at a time.
+type nextAttempt struct {
+	spec    runSpec
+	attempt int64
+	at      time.Time // when it is enqueued
+}
+
+// simulateRun queues the first attempt of a new run.
 func (g *Generator) simulateRun(at time.Time) {
 	tt := g.p.TaskTypes[g.pick(g.types)]
 	spec := runSpec{tt: tt, base: domain.Event{
 		TaskID: g.uuidV4(), TaskName: tt.Name, Queue: tt.Queue, Env: g.p.Env, Tags: g.runTags(tt),
 	}}
-	for attempt := int64(1); ; attempt++ {
-		next, retry := g.simulateAttempt(spec, attempt, at)
-		if !retry {
-			return
-		}
-		at = next
-	}
+	g.simulateAttempt(spec, 1, at)
 }
 
-// simulateAttempt queues the events of one attempt enqueued at `at`. When the
-// attempt is retried it returns the time the next attempt is enqueued.
-func (g *Generator) simulateAttempt(spec runSpec, attempt int64, at time.Time) (time.Time, bool) {
+// simulateAttempt queues the events of one attempt enqueued at `at`, up to
+// its terminal event. A retried event carries the next attempt.
+func (g *Generator) simulateAttempt(spec runSpec, attempt int64, at time.Time) {
 	tt := spec.tt
 	ev := func(t domain.EventType, ts time.Time) domain.Event {
 		e := spec.base
@@ -52,7 +53,7 @@ func (g *Generator) simulateAttempt(spec runSpec, attempt int64, at time.Time) (
 	if g.chance(tt.RevokeRate) {
 		// Revoked while still queued: no worker ever picks it up.
 		g.emit(ev(domain.EventRevoked, at.Add(time.Duration(g.rng.Float64()*float64(wait)))))
-		return time.Time{}, false
+		return
 	}
 	start := at.Add(wait)
 	worker := g.workers[g.rng.IntN(len(g.workers))]
@@ -63,7 +64,7 @@ func (g *Generator) simulateAttempt(spec runSpec, attempt int64, at time.Time) (
 		rejected := ev(domain.EventRejected, start.Add(rejectDelay))
 		rejected.WorkerID = worker
 		g.emit(rejected)
-		return time.Time{}, false
+		return
 	}
 	dur := g.sample(tt.Duration)
 	if g.chance(tt.SlowRate) {
@@ -76,17 +77,16 @@ func (g *Generator) simulateAttempt(spec runSpec, attempt int64, at time.Time) (
 	end.DurationMS = &ms
 	if !g.chance(tt.FailureRate) {
 		g.emit(end)
-		return time.Time{}, false
+		return
 	}
 	end.Error = g.errorInfo(tt)
 	end.Type = domain.EventFailed
 	if attempt <= int64(tt.MaxRetries) && g.chance(tt.RetryRate) {
 		end.Type = domain.EventRetried
-		g.emit(end)
-		return end.TS.Add(g.backoff(attempt)), true
+		g.push(queued{ev: end, retry: &nextAttempt{spec: spec, attempt: attempt + 1, at: end.TS.Add(g.backoff(attempt))}})
+		return
 	}
 	g.emit(end)
-	return time.Time{}, false
 }
 
 // heartbeats queues the first heartbeat of a run that works for dur; Next

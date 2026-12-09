@@ -102,6 +102,9 @@ func simulate(f simFlags, stdout, stderr io.Writer) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// After the first signal, restore the default handling, so a second
+	// Ctrl-C kills the process during the final flush.
+	context.AfterFunc(ctx, stop)
 	sink, closeSink, err := openSimSink(f, stdout)
 	if err != nil {
 		return err
