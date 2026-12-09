@@ -2,33 +2,32 @@
 
 ## Verified Now
 
-- What is currently working: m0-005 is `passing` (reviewer Accept in round 2) with its merge rules on `sk/dreamy-knuth-w9f6m8` (PR #27). `domain.Merge` is commutative, associative and idempotent with the zero `Run` as identity; `domain.MergeEvents` folds events into one run per (task_id, attempt). `just check` is green; `internal/domain` coverage 98.0%.
-- What verification actually ran: the five m0-005 verification steps (pointers in its `evidence`) and about 30 mutations of `run.go`/`run_compare.go`, each caught.
+- What is currently working: on PR #29 (`claude/m0-006-1796789915`): `api/openapi.yaml` (OpenAPI 3.1) with `/healthz`, `/readyz` and the shared conventions; `just gen` regenerates `internal/api/gen`; `just gen-check` (part of `just check`) fails on any drift; `gumption serve --addr` answers `/healthz` 200 and shuts down on SIGTERM. D-011 option C is applied on the same branch. `just check` is green.
+- What verification actually ran: all five m0-006 steps (pointers in its `evidence`), plus gen-check canaries for a hand-edited generated file, a hand-written file claiming the generated header, and a spec change without regenerating.
 
 ## Changed This Session
 
-- Code or behavior added: `internal/domain/run.go`, `run_compare.go`, `run_test.go`, `run_property_test.go`; `docs/concepts/runs-and-merge-rules.md`.
-- Infrastructure or harness changes: none. Session 007 moved to `docs/progress/2026-12.md`.
-- Decisions: in the Session 012 entry of `claude-progress.md` and the concept page. Notably, a run's tags come from one event (the earliest with tags), not a union. No new human question. D-011 (#22) still has no answer.
+- Code or behavior added: `api/openapi.yaml`, `internal/api/{port.go,contract_test.go}`, `internal/api/gen/`, `internal/api/httpapi/`, `cmd/gumption/serve.go`, `scripts/gen_check.py`, `justfile` (`gen`, `gen-check`), `docs/api/conventions.md`.
+- Infrastructure or harness changes: D-011 C applied in `docs/design.md`, `.go-arch-lint.yml`, `scripts/arch_canaries.py` (+ tests), module `AGENTS.md` files and ADR 0002. Issue #22 is closed. Session 008 moved to `docs/progress/2026-12.md`.
+- Decisions: in the Session 013 entry of `claude-progress.md`. No new human question.
 
 ## Broken Or Unverified
 
 - Known defect: none.
-- Unverified path: nothing consumes `Run` yet; the ClickHouse `task_runs` view does not exist.
+- Unverified path: `/readyz` with real checks. None are registered yet; the store features add theirs as `api.ReadinessCheck`.
 - Risk for the next session:
-  - The eventstore feature must reproduce the same rules in ClickHouse, including the value tie-breaks for a reused event ID; test it against `domain.MergeEvents`.
-  - Tags added by the worker after enqueue are dropped when the enqueue event had tags. Revisit with pilot data.
-  - The `ts` year range (1970–9999) applies to the written year, not to UTC. m1-003 (intake) must reject or clamp out-of-range UTC years; see its `notes`.
-  - `TestSchemaAndDomainAgreeOnHugeExponents` adds about 9 s to `just check`. Moving it out needs the owner.
+  - PR #29 touches human-owned paths, so only the owner can merge it. Until it merges, `main` still enforces the old import table (no `platform` outside `domain`).
+  - m0-007 must add the TypeScript client to `just gen`. If that client's header is not the Go one, teach `scripts/gen_check.py` to recognise it, or orphans of that kind go undetected.
+  - The pagination and timestamp conventions have no automated check until the first list endpoint exists.
 
 ## Next Best Step
 
-- If PR #27 is still open: Accept is recorded in its description; merge it once CI is green (agent-owned, no `human_gate`).
-- Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing`.
-- What must not change: `docs/design.md` and the lint limits, unless the owner approves.
+- If PR #29 is waiting for review: act on the reviewer's verdict (recorded in the PR description). After Accept, the owner merges it.
+- m0-007 depends on m0-006. While #29 is open, take the next ready feature in `feature_list.json` that does not depend on m0-006.
+- What must not change: `docs/design.md`, `api/openapi.yaml` and the lint limits, unless the owner approves.
 
 ## Commands
 
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
-- Focused debug command: `go test -count=1 -cover -run 'Merge|Derived|RunState|RunFrom' ./internal/domain/`
+- Focused debug commands: `just gen-check`; `go test -count=1 -cover ./internal/api/... ./cmd/...`; `just run serve --addr 127.0.0.1:8080`

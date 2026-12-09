@@ -10,40 +10,14 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Repository root: repository checkout root (contains `AGENTS.md`)
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
-- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 8 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015 merged in PRs #13, #20, #21, #23, #24, #25, #26; m0-005 on PR #27).
-- m0-005: `passing` on PR #27 (`sk/dreamy-knuth-w9f6m8`), reviewer Accept in round 2; agent-owned, so the builder merges. `internal/domain/run.go` holds `Run`, `Merge`, `MergeEvents`; property tests in `run_property_test.go`; rules in `docs/concepts/runs-and-merge-rules.md`.
-- Open human decisions: D-011 (#22), which modules every module may import. Default: the design table as written.
-- Current blocker: none. Next ready after m0-005: see `feature_list.json` (lowest priority `not_started` with deps passing).
+- Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
+- Features passing: 8 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27).
+- m0-006: `in_progress` on PR #29 (`claude/m0-006-1796789915`), under review. `api/openapi.yaml` (3.1) with `/healthz`, `/readyz` and the conventions; `just gen` (oapi-codegen 2.9.0, a go.mod `tool`) writes `internal/api/gen`; `just gen-check` (in `just check`) fails on drift; `gumption serve --addr` serves `internal/api/httpapi`. Human-owned paths: the owner merges.
+- D-011 answered (C) and applied on PR #29: every module may import `platform`, every module except `platform` may import `domain`. Until #29 merges, `main` still enforces the old table.
+- Open human decisions: none.
+- Current blocker: none. m0-007 (web skeleton) depends on m0-006 and so waits for PR #29.
 
 ## Session Log
-
-### Session 008
-
-- Date: 2026-12-07
-- Goal: m0-003 "Module skeletons with ports and enforced import rules".
-- Completed (PR #23, branch `sk/optimistic-babbage-w3x8lx`):
-  - `internal/<m>/port.go` (package doc only) and `AGENTS.md` (from the template, about 40 lines) for the 11 Go modules of the design table.
-  - `.go-arch-lint.yml` (go-arch-lint 1.19.3, pinned in `mise.toml`): two components per module, `<m>` (root package = port) and `<m>-impl` (`internal/<m>/**`), plus `cmd` and `lint-rules` (`tools/`). `just arch` and `just arch-canaries` are in `just check`.
-  - `scripts/arch_canaries.py`: parses the design table, generates a module where every port, implementation and nested implementation (each with an external test file) imports every other one, runs the real config and requires exactly the 1901 predicted violations. Rejects `exclude`/`excludeFiles`; checks unmapped files are reported and `internal/` matches the table. Tests in `scripts/test_arch_canaries.py`.
-  - `scripts/check_harness.py`: every `internal/<m>/` needs `port.go`.
-  - ADR 0002 (proposed) and D-011 (#22).
-- Agent decisions (all in ADR 0002, for the owner to approve with the PR):
-  - Root package is the port; implementations are subpackages. Without this, "`eventstore` port" could not be enforced at package level.
-  - Every module a cell names is read as its port only, also bare names (`query`, `domain`), which is narrower than the design's wording.
-  - `api` "service ports" = ingest, query, identity, alerting, notify, probes. "`ingest` sink" = the `ingest` port.
-  - No third-party imports in `platform` or `domain` (domain from its Owns cell, "no I/O").
-  - A port lists itself, so its external test package can import it.
-- Findings about go-arch-lint 1.19.3 (verified in its source, `holder.go`, `checker_imports.go`):
-  - A component does not implicitly allow imports of itself.
-  - A file matching two components goes to the one with fewer files, then the longer name. While a module has no subpackage, its root is classified `<m>-impl`, which is why the canary output says `domain-impl`.
-  - Imports are checked by exact target path.
-  - Deep scan needs type-checked code, so `lint-rules` (build tag) has `deepScan: false` and the canary matrix (full of cycles) runs with deep scan off.
-  - `mayDependOn: []` is rejected.
-- Verification run: all four m0-003 steps; see its `evidence`. `just check` exit 0. Clean-clone `./init.sh` exit 0. CI `verify` green on f44ccb4.
-- Review: round 1 **Block** (Handoff 0: progress, handoff and evidence not updated). It also found two canary holes: `excludeFiles` for tests and `exclude` for a directory both passed. Fixed by adding external test files and nested subpackages to the matrix and rejecting both keys. While fixing, the builder found that a port could not be imported by its own external test package once the module had a subpackage; ports now list themselves. Round 2 **Revise**: a quoted `"exclude":` key passed the regex; `config_problems` now allow-lists the six top-level keys. Round 3: **Accept** (all 2s); the reviewer's extra mutations (YAML alias key, an extra `anyProjectDeps` component) also failed the canary. A later `/code-review` found that `cmd/**` mapped any new command to the all-access component (now `cmd/gumption/**`) and that the canary did not cover `tools/`; both fixed and covered.
-- Known risk or unresolved issue: D-011. Until the owner answers, no module but `domain` may import `platform`, so nothing else can log or start goroutines through it.
-- Next best step: the owner reviews and merges PR #23 and answers D-011. Then m0-014 or m0-004.
 
 ### Session 009
 
@@ -135,3 +109,25 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Lesson for agents: a mutation harness must report build failures; grepping only `--- FAIL` makes a non-compiling mutant look like a survivor.
 - Known risk or unresolved issue: the eventstore (ClickHouse `task_runs`) must implement the same tie-breaks; `argMax` by a tuple ending in event_id is not enough for a reused event ID with different content. Its feature should test agreement with `domain.MergeEvents`.
 - Next best step: PR #27 merged by the builder (if not, merge it: agent-owned, Accept recorded). Then the next ready feature in `feature_list.json`.
+
+### Session 013
+
+- Date: 2026-12-09
+- Goal: apply D-011 (owner answered "C" on #22), then m0-006 "OpenAPI skeleton with generated server and drift check".
+- Completed (PR #29, branch `claude/m0-006-1796789915`):
+  - D-011 C: every cell of the design table names `platform`, every cell but `platform`'s names `domain`; `.go-arch-lint.yml` matches; `arch_canaries.parse_design` reads the modules the `api` cell names before its service ports. Canary: 1841 forbidden imports (was 1901; 54 `platform` + 6 `api`→`domain` now allowed). Issue #22 closed.
+  - `api/openapi.yaml` 3.1: `/healthz`, `/readyz`; `Problem`, `ProblemItem`, `PageInfo`, `Cursor`, `Limit`, the `Problem` response; header comment lists the conventions.
+  - `just gen` (oapi-codegen v2.9.0 via `go tool`, config `internal/api/gen/oapi-codegen.yaml`, strict server on `net/http`); `just gen-check` / `scripts/gen_check.py`, 12 tests.
+  - `internal/api/port.go` (`ReadinessCheck`), `internal/api/httpapi` (handler, problem fallback for 404/405), `internal/api/contract_test.go`, `cmd/gumption/serve.go`.
+  - Docs: `docs/api/conventions.md`, README, `internal/api/AGENTS.md`.
+- Agent decisions:
+  - D-011 applied in the feature PR, not a PR of its own: both touch human-owned paths (so the owner merges either way), and bookkeeping may not travel in a PR of its own.
+  - oapi-codegen pinned with go.mod's `tool` directive, not mise: one version source, `go tool` builds it from the module cache. Its deps raised `jsonschema/v6` to 6.0.3 (MVS).
+  - No `embedded-spec`: it pulls kin-openapi into the binary; the contract test reads the YAML directly (`go.yaml.in/yaml/v3`).
+  - gen-check works on a temp copy and deletes every file claiming the Go generated header before regenerating, so a hand-written file claiming the header fails (closes the Session 006 risk).
+  - `x-permission` format: `public` or `<resource>:<action>`. Every operation's `default` response must be the Problem response.
+  - `/readyz` never puts a check's error text in the response (it can name hosts); it is logged.
+  - `serve` default `:8080`, `--addr` flag only, until the config feature (m1-001).
+- Verification run: see m0-006 `evidence`.
+- Known risk or unresolved issue: until #29 merges, the D-011 change is not on `main`; a feature branched from `main` meanwhile still sees the old import rules.
+- Next best step: reviewer verdict on #29; after Accept the owner merges it (human-owned paths).
