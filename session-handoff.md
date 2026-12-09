@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: m0-009 (CI pipeline) is built on PR #35 and its CI is green. CI has five jobs: `check` (`./init.sh`), `integration` (`just test-integration` + coverage gate), `e2e` (Playwright smoke + screenshots artifact), `security` (gitleaks, govulncheck, npm audit high+), and `verify` (required; passes only if all four pass). Docs: `docs/dev/ci.md`.
+- What is currently working: m0-009 (CI pipeline) is `passing` on PR #35 (reviewer Accept in round 3, CI green); the owner merges it (CODEOWNERS). CI has five jobs: `check` (`./init.sh`), `integration` (`just test-integration` + coverage gate), `e2e` (Playwright smoke + screenshots artifact), `security` (gitleaks, govulncheck, npm audit high+), and `verify` (required; passes only if all four pass). Docs: `docs/dev/ci.md`.
 - What verification actually ran: `just check` exit 0; `just coverage origin/main` (all floors met, none dropped); `just secrets`, `just vulncheck`, `just npm-audit` clean; `scripts/test_secrets_canary.py` (3 tests); CI run 48378366892 on 4b1aceb green on all five jobs (later commits change docs, bookkeeping and test output only); canary PRs #36 (failing test) and #37 (coverage drop) went red and are closed. Pointers in m0-009's `evidence`.
 
 ## Changed This Session

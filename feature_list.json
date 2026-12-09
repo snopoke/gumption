@@ -353,7 +353,7 @@
       "area": "ci",
       "title": "CI pipeline with security scanning",
       "user_visible_behavior": "Every PR runs the full guardrail suite in GitHub Actions; secrets, vulnerable deps, and failing checks block merge.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "sk/awesome-euler-kcdau1",
       "depends_on": [
         "m0-007",
@@ -367,11 +367,12 @@
         "Coverage floors per module (90% domain/query/alerting/identity, 70% elsewhere) are enforced and coverage may not drop versus main."
       ],
       "evidence": [
-        "PR #35 https://github.com/snopoke/gumption/pull/35; CI run 48378366892 on 4b1aceb (after review fixes): check, integration, e2e, security, verify all green (https://github.com/snopoke/gumption/actions/runs/48378366892)",
+        "PR #35 https://github.com/snopoke/gumption/pull/35; CI run 48379545983 on b2ec18f (reviewed head): check, integration, e2e, security, verify all green (https://github.com/snopoke/gumption/actions/runs/48379545983)",
         "Step 1: ci.yml job `check` runs ./init.sh (just check); job `integration` runs `just test-integration` (testcontainers PG 18 + ClickHouse 25.8 on the runner); job `e2e` runs `just e2e` with Chromium, artifact e2e-screenshots",
         "Step 2: job `security` = `just security`: gitleaks git over full history + scripts/secrets_canary.py (project gitleaks config; scripts/test_secrets_canary.py, 3 tests), `go tool govulncheck ./...`, `npm audit --audit-level=high`; green in run 48378366892",
         "Step 3: canary PR #36 (failing TestCanaryFails): check, integration, verify red, run 48375283357; canary PR #37 (untested CanaryUncovered): integration red at the coverage step, 'internal/api: 88.1% dropped from 96.3%', run 48375286640. Both closed unmerged",
-        "Step 4: scripts/coverage.py (floors 90% domain/query/alerting/identity, 70% else; no per-module drop vs PR base measured in a worktree); scripts/test_coverage.py (19 tests, in `just harness`); `just coverage origin/main` locally: all floors met, none dropped"
+        "Step 4: scripts/coverage.py (floors 90% domain/query/alerting/identity, 70% else; no per-module drop vs PR base measured in a worktree); scripts/test_coverage.py (19 tests, in `just harness`); `just coverage origin/main` locally: all floors met, none dropped",
+        "Review: fresh subagent, round 1 Revise (gitleaks config bypass), round 2 Revise (stale docs), round 3 Accept, all rows 2, on b2ec18f; recorded in PR #35 description"
       ],
       "notes": "Required check stays `verify` (ruleset 'main require pr'); it needs every job, so new jobs must be added to its `needs`. Coverage uses -coverpkg=./... over unit+integration tests; total is reported, not compared. Security scans need network, so not in `just check`. Canary branches canary/m0-009-* could not be deleted from the sandbox (proxy 403); the owner may delete them."
     },
