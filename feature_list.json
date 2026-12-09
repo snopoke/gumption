@@ -353,8 +353,8 @@
       "area": "ci",
       "title": "CI pipeline with security scanning",
       "user_visible_behavior": "Every PR runs the full guardrail suite in GitHub Actions; secrets, vulnerable deps, and failing checks block merge.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-kcdau1",
       "depends_on": [
         "m0-007",
         "m0-008"
