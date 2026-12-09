@@ -2,34 +2,34 @@
 
 ## Verified Now
 
-- What is currently working: m0-006 is `passing` (reviewer Accept in round 2) on PR #28; on `claude/m0-006-1796775594`, `api/openapi.yaml` (3.1) defines `/healthz`, `/readyz` and the shared conventions; `just gen` generates the strict server into `internal/api/gen`; `internal/api/server` serves it; `gumption serve` answers `curl localhost:8080/healthz` with 200. `just check` (now with `gen-check`) is green.
-- What verification actually ran: the five m0-006 verification steps (pointers in its `evidence`), plus canaries for gen-check (hand edit, spec edit without regenerating), x-permission and response validation.
+- What is currently working: on `claude/m0-007-1796804411`, `web/` is a React 19 + TypeScript strict SPA (Vite, TanStack Router + Query, Tailwind v4, shadcn/ui) that reaches the server only through the client generated from `api/openapi.yaml`. `gumption serve` serves it at `/` (embedded with `go:embed`) and the API at `/api/`, `/ingest/`, `/healthz`, `/readyz`. `just check` (now with `web-deps` and `web-check`) is green; `just e2e` (Playwright) passes.
+- What verification actually ran: the five m0-007 verification steps (pointers in its `evidence`), drift-check canaries for the TS client, web lint canaries with rules weakened, clean-clone `./init.sh`.
 
 ## Changed This Session
 
-- Code or behavior added: `api/openapi.yaml`, `api/oapi-codegen.yaml`, `internal/api/{port.go,contract_test.go,gen/,server/}`, `cmd/gumption/serve.go`, `scripts/gen_check.py` (+ tests), `just gen` and `just gen-check`, `docs/api/conventions.md`.
-- Infrastructure or harness changes: `just check` runs `gen-check` second. oapi-codegen is pinned by a `tool` directive in `go.mod`. D-011 applied (design table, `.go-arch-lint.yml`, arch canaries, ADR 0002, module `AGENTS.md`). Session 008 moved to `docs/progress/2026-12.md`.
-- Decisions: in the Session 013 entry of `claude-progress.md` and in `docs/api/conventions.md`. No new human question.
+- Code or behavior added: `web/` (app, `embed.go` + tests, ESLint, dependency-cruiser, lint canaries, Playwright smoke), `routes` in `cmd/gumption/serve.go`, TS client in `just gen` and `scripts/gen_check.py`, `just web-*` and `just e2e` recipes, `web/AGENTS.md`, README.
+- Infrastructure or harness changes: `go.mod` `ignore ./web/node_modules`; `scripts/arch.py` checks a copy without `node_modules` when it holds Go files; `.go-arch-lint.yml` component `web`; arch canaries cover it (+2 build cases); CODEOWNERS adds the web lint and tsconfig files; `init.sh` uses `just web-deps`. Session 009 moved to `docs/progress/2026-12.md`.
+- Decisions: in the Session 014 entry of `claude-progress.md`. No new human question.
 
 ## Broken Or Unverified
 
 - Known defect: none.
-- Unverified path: `/readyz` has no real check registered yet (no store exists).
+- Unverified path: `just e2e` is not in `just check` or CI (no browser there yet; m0-009 should add `npx playwright install --with-deps chromium` and run it).
 - Risk for the next session:
-  - `gumption serve` has no graceful shutdown; the first long-running worker should add a supervised goroutine helper to `internal/platform` and use it here.
-  - kin-openapi's OpenAPI 3.1 support is partial; check that new 3.1-only constructs load and generate.
-  - oapi-codegen prunes unused components, so the pagination and time types appear in Go only when an operation uses them.
-  - The PR touches human-owned paths (`api/openapi.yaml`, `docs/design.md`, `.go-arch-lint.yml`, `docs/adr/`); only the owner merges it.
+  - An npm package with Go files that import a third-party Go module is still fine (copies drop `node_modules`), but a project file importing from `web/node_modules` fails `just arch` by design.
+  - The PR touches human-owned paths (`.go-arch-lint.yml`, `.github/CODEOWNERS`, `web/.dependency-cruiser.cjs`, `web/eslint.config.js`, `web/tsconfig*.json`); only the owner merges it.
+  - PR #29 duplicates m0-006 (already merged via #28); left for the owner.
 
 ## Next Best Step
 
-- If PR #28 (m0-006) is still open: wait for the owner's merge; do not merge it. After it merges, close D-011's issue #22 (DECISIONS.md step 2): the answer was recorded and applied in #28, but the issue was left open until the change reaches `main`.
-- Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing` (m0-008 per the brief; m0-007 web skeleton needs #28 merged).
+- If the m0-007 PR is still in review: drive the reviewer rounds; after Accept, commit `passing`, mark ready and leave it for the owner.
+- Then the lowest `priority` `not_started` feature whose dependencies are `passing`: m0-008 (dev dependencies, migrations, integration harness). m0-009 (CI) needs m0-007 merged.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands
 
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
-- Focused debug command: `go test -count=1 -cover ./internal/api/... ./cmd/gumption/ && just gen-check`
-- Run: `go run ./cmd/gumption serve --listen 127.0.0.1:8080` then `curl -i localhost:8080/healthz`
+- Focused debug command: `just web-check && go test -count=1 ./web/ ./cmd/gumption/ && just gen-check`
+- Run: `just web-build && go run ./cmd/gumption serve --listen 127.0.0.1:8080`, then open http://127.0.0.1:8080/
+- Smoke: `just e2e` (needs Chromium; `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to point at one)
