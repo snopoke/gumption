@@ -6,10 +6,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"runtime/debug"
+	"syscall"
 )
 
 // version is the release version, stamped at build time with
@@ -22,16 +25,25 @@ Usage:
   gumption <command>
 
 Commands:
+  serve     run the server (gumption serve -h for flags)
   version   print the version and exit
   help      show this help
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	// SIGINT or SIGTERM cancels ctx; long-running commands then shut down
+	// gracefully.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 // run executes one CLI invocation and returns the process exit code.
-func run(args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "serve" {
+		return serve(ctx, args[1:], stdout, stderr)
+	}
 	out, text, code := dispatch(args, stdout, stderr)
 	if _, err := io.WriteString(out, text); err != nil {
 		// Nowhere left to report it: the output stream itself failed.

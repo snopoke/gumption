@@ -11,12 +11,24 @@ default:
     @just --list
 
 # Run every verification step. Must stay green on main.
-check: harness fmt-check build vet lint lint-canaries arch arch-canaries test
+check: harness gen-check fmt-check build vet lint lint-canaries arch arch-canaries test
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
     python3 scripts/check_harness.py
     python3 -m unittest discover -s scripts -p 'test_*.py' -q
+
+# Regenerate code from its contracts: the Go server interfaces from
+# api/openapi.yaml (config internal/api/gen/oapi-codegen.yaml). oapi-codegen
+# is pinned by the `tool` line in go.mod. Never edit generated files by hand.
+gen:
+    go tool oapi-codegen -config internal/api/gen/oapi-codegen.yaml api/openapi.yaml
+
+# Fail if generated files differ from what `just gen` writes, or if a file
+# claims the generated header but no generator writes it. Runs the generators
+# on a temporary copy of the tree; the tree itself is not touched.
+gen-check:
+    python3 scripts/gen_check.py
 
 # Fail if any Go file is not gofmt-formatted.
 fmt-check:

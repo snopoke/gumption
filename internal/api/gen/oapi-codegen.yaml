@@ -1,0 +1,10 @@
+# oapi-codegen configuration for the Go server stubs. Run by `just gen`;
+# never edit server.gen.go by hand (`just check` regenerates and diffs it).
+package: gen
+output: internal/api/gen/server.gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+  models: true
+output-options:
+  skip-prune: true

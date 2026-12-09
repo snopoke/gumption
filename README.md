@@ -24,6 +24,8 @@ The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint) is pinned in
 ./init.sh                     # install pinned tools, run `just check`
 just check                    # every verification step (CI runs the same)
 just run version              # go run ./cmd/gumption version
+just run serve                # the server on :8080 (--addr to change)
+just gen                      # regenerate code from api/openapi.yaml
 just --list                   # all recipes
 ```
 
@@ -91,5 +93,16 @@ arch-canaries` checks that the config allows exactly what the design table
 allows, by running it on a generated module where every package imports every
 other one, and that `just arch` catches a forbidden import or injection in a
 package whose files are all behind constraints.
+
+### Generated code
+
+`api/openapi.yaml` is the HTTP contract; `just gen` generates the Go server
+interfaces from it into `internal/api/gen/` with oapi-codegen (pinned by the
+`tool` line in `go.mod`). Never edit generated files. `just gen-check` (part
+of `just check`) runs the generators on a temporary copy of the tree and fails
+if any generated file differs, is missing, or if a file claims the
+`Code generated ... DO NOT EDIT.` header but no generator writes it (lint
+skips such files). The API conventions and how to add an endpoint are in
+[`docs/api/conventions.md`](docs/api/conventions.md).
 
 If mise is not activated in your shell, prefix commands with `mise exec --`.

@@ -1,0 +1,167 @@
+# The Gumption HTTP API contract (docs/design.md -> API design). Source of
+# truth: Go server interfaces (internal/api/gen) and, from m0-007, the
+# TypeScript client are generated from this file by `just gen`; `just check`
+# regenerates them and fails on any difference.
+#
+# Conventions every operation follows (checked by internal/api/contract_test.go):
+#   - Paths start with /api/v1/, except the unversioned operational endpoints
+#     /healthz and /readyz. A breaking change needs /api/v2.
+#   - Every operation has an operationId and an x-permission: the permission
+#     the caller needs, or "public" for no authentication.
+#   - Errors are RFC 9457 problem details (components/schemas/Problem),
+#     served as application/problem+json.
+#   - Lists use cursor pagination: the Cursor and Limit parameters, and a
+#     response with `items` and `next_cursor` (components/schemas/PageInfo).
+#   - Timestamps are ISO 8601 in UTC (format: date-time); durations are
+#     integer milliseconds and their names end in _ms.
+#
+# This file is human-owned (.github/CODEOWNERS): changes need the owner's
+# review.
+openapi: 3.1.0
+info:
+  title: Gumption API
+  version: 0.1.0
+  description: |
+    Observability for background task queues. Every screen of the Gumption
+    UI uses this API and nothing else.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: /
+tags:
+  - name: operations
+    description: Liveness and readiness of the server process.
+paths:
+  /healthz:
+    get:
+      operationId: getHealthz
+      summary: Liveness
+      description: |
+        200 while the process is running and serving HTTP. It checks no
+        dependency, so an orchestrator restarts the process only when the
+        process itself is broken.
+      tags: [operations]
+      security: []
+      x-permission: public
+      responses:
+        "200":
+          description: The process is alive.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        default:
+          $ref: "#/components/responses/Problem"
+  /readyz:
+    get:
+      operationId: getReadyz
+      summary: Readiness
+      description: |
+        200 when every dependency this process needs answers, 503 with a
+        problem-details body naming the failing checks otherwise. A load
+        balancer sends traffic only to a ready process.
+      tags: [operations]
+      security: []
+      x-permission: public
+      responses:
+        "200":
+          description: The process can serve requests.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          $ref: "#/components/responses/Problem"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: |
+        Opaque position from the `next_cursor` of the previous page. Omit it
+        for the first page. Cursors are not stable across releases.
+      schema:
+        type: string
+        maxLength: 1024
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Maximum number of items in the page.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 500
+        default: 50
+  responses:
+    Problem:
+      description: An error, as RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      description: RFC 9457 problem details.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: |
+            URI reference naming the problem type; "about:blank" when the
+            HTTP status says it all.
+          default: about:blank
+        title:
+          type: string
+          description: Short summary of the problem type; the same for every occurrence.
+        status:
+          type: integer
+          format: int32
+          minimum: 100
+          maximum: 599
+          description: The HTTP status code of this response.
+        detail:
+          type: string
+          description: Explanation specific to this occurrence.
+        instance:
+          type: string
+          format: uri-reference
+          description: URI reference identifying this occurrence.
+        errors:
+          type: array
+          description: Per-field or per-check failures, when there is more than one cause.
+          items:
+            $ref: "#/components/schemas/ProblemItem"
+    ProblemItem:
+      type: object
+      required: [detail]
+      properties:
+        pointer:
+          type: string
+          description: JSON Pointer (RFC 6901) into the request body, or the name of a parameter or check.
+        detail:
+          type: string
+    PageInfo:
+      type: object
+      description: |
+        Pagination fields of every list response, which adds an `items`
+        array alongside them.
+      required: [next_cursor]
+      properties:
+        next_cursor:
+          type: [string, "null"]
+          description: Cursor of the next page; null on the last page.
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
