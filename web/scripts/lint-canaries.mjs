@@ -1,5 +1,7 @@
 // Prove that each web guardrail still fires (docs/design.md -> Mechanical
-// guardrails 1 and 2). For each case, copy web/ (without node_modules,
+// guardrails 1 and 2): ESLint rules, dependency-cruiser rules, and the
+// TypeScript strictness flags in tsconfig.app.json (`tsc` cases, which name
+// the TS error code the flag produces). For each case, copy web/ (without node_modules,
 // which is linked) to a temporary directory, add the canary files, run the
 // linter the case names and require a failure that names the rule. A control
 // run on the unmodified copy must pass, so a failure means the canary, not
@@ -15,7 +17,8 @@ import { fileURLToPath } from "node:url";
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * @typedef {{ name: string, tool: "eslint" | "depcruise", files: Record<string, string>, rule: string }} Case
+ * @typedef {"eslint" | "depcruise" | "tsc"} Tool
+ * @typedef {{ name: string, tool: Tool, files: Record<string, string>, rule: string }} Case
  */
 
 /** @type {Case[]} */
@@ -36,7 +39,9 @@ const CASES = [
     rule: "@typescript-eslint/no-non-null-assertion",
   },
   {
-    name: "inline disable is ignored",
+    // noInlineConfig turns the directive into a warning that quotes the rule
+    // name; this proves disables are flagged (and fail --max-warnings 0).
+    name: "inline disable is flagged",
     tool: "eslint",
     files: {
       "src/features/zzcanary/a.ts":
@@ -61,6 +66,40 @@ const CASES = [
     tool: "eslint",
     files: { "src/app/zzcanary.ts": 'export const s = new EventSource("/api/v1/x");\n' },
     rule: "no-restricted-globals",
+  },
+  {
+    name: "navigator.sendBeacon",
+    tool: "eslint",
+    files: { "src/features/zzcanary/a.ts": 'export const ok = navigator.sendBeacon("/api/v1/x");\n' },
+    rule: "no-restricted-properties",
+  },
+  {
+    name: "strict: implicit any",
+    tool: "tsc",
+    files: { "src/features/zzcanary/a.ts": "export function f(a) {\n  return a;\n}\n" },
+    rule: "TS7006",
+  },
+  {
+    name: "strict: null into string",
+    tool: "tsc",
+    files: { "src/features/zzcanary/a.ts": "export const s: string = null;\n" },
+    rule: "TS2322",
+  },
+  {
+    name: "noUncheckedIndexedAccess",
+    tool: "tsc",
+    files: {
+      "src/features/zzcanary/a.ts": "const xs: string[] = [];\nexport const s: string = xs[0];\n",
+    },
+    rule: "TS2322",
+  },
+  {
+    name: "exactOptionalPropertyTypes",
+    tool: "tsc",
+    files: {
+      "src/features/zzcanary/a.ts": "export const o: { a?: string } = { a: undefined };\n",
+    },
+    rule: "TS2375",
   },
   {
     name: "feature imports another feature",
@@ -132,14 +171,17 @@ function copyWeb(dir) {
 
 /**
  * @param {string} dir
- * @param {"eslint" | "depcruise"} tool
+ * @param {Tool} tool
  * @param {string[]} files
  */
 function run(dir, tool, files) {
-  const args =
-    tool === "eslint"
-      ? ["eslint", "--max-warnings", "0", "--no-cache", ...(files.length > 0 ? files : ["."])]
-      : ["depcruise", "--config", ".dependency-cruiser.cjs", "src"];
+  /** @type {Record<Tool, string[]>} */
+  const commands = {
+    eslint: ["eslint", "--max-warnings", "0", "--no-cache", ...(files.length > 0 ? files : ["."])],
+    depcruise: ["depcruise", "--config", ".dependency-cruiser.cjs", "src"],
+    tsc: ["tsc", "-p", "tsconfig.app.json", "--noEmit", "--pretty", "false"],
+  };
+  const args = commands[tool];
   const bin = join(dir, "node_modules", ".bin", /** @type {string} */ (args[0]));
   const proc = spawnSync(bin, args.slice(1), { cwd: dir, encoding: "utf8" });
   return { status: proc.status, out: `${proc.stdout}${proc.stderr}` };
@@ -151,7 +193,7 @@ const base = mkdtempSync(join(tmpdir(), "web-lint-canaries-"));
 try {
   const control = join(base, "control");
   copyWeb(control);
-  for (const tool of /** @type {const} */ (["eslint", "depcruise"])) {
+  for (const tool of /** @type {const} */ (["eslint", "depcruise", "tsc"])) {
     const res = run(control, tool, []);
     if (res.status !== 0) {
       problems.push(`control: ${tool} fails on the unmodified tree:\n${res.out}`);

@@ -307,8 +307,8 @@
       "evidence": [
         "Step 1: web/package.json pins vite 8.4.2, react 19.3.1, typescript 5.9.3, @tanstack/react-router 1.171.0, @tanstack/react-query 5.108.7, tailwindcss 4.3.5; shadcn/ui in web/src/components/ui; web/tsconfig.app.json strict + noUncheckedIndexedAccess.",
         "Step 2: `just gen` writes web/src/api/gen/schema.gen.ts (openapi-typescript 7.13.0); client in web/src/api (openapi-fetch 0.17.0). gen-check flagged a hand edit (stale), a spec edit without regen (stale), a deleted file (missing).",
-        "Step 3: web/eslint.config.js bans any, non-null assertions, network globals outside src/api; web/.dependency-cruiser.cjs no-cross-feature, network-only-through-api. `just web-lint-canaries`: 14 cases ok; disabling a rule fails them.",
-        "Step 4: `just e2e`: 6 passed (light+dark; overview, client route, API 404 problem+json; no console/CSP errors). Screenshots docs/evidence/m0-007/overview-chromium.png, overview-chromium-dark.png, not-found-*.png. go test ./web/ (94.4%), TestRoutesSplitAPIFromUI.",
+        "Step 3: web/eslint.config.js bans any, non-null assertions, network globals outside src/api; web/.dependency-cruiser.cjs no-cross-feature, network-only-through-api. `just web-lint-canaries`: 19 cases (incl. tsc strict flags) ok; disabling a rule or flag fails them.",
+        "Step 4: `just e2e`: 6 passed (light+dark; overview, client route, API 404 problem+json; no console/CSP errors). Screenshots docs/evidence/m0-007/overview-chromium.png, overview-chromium-dark.png, not-found-*.png. go test ./web/ (94.4%, full CSP asserted), TestRoutesSplitAPIFromUI.",
         "Step 5: `mise exec -- just check` exit 0 incl. web-typecheck, web-lint, web-lint-canaries, web-test (Vitest 2 passed), web-build. Clean-clone ./init.sh exit 0, tree clean after."
       ],
       "notes": "Branch claude/m0-007-1796804411. Touches human-owned .go-arch-lint.yml, .github/CODEOWNERS, web/.dependency-cruiser.cjs, web/eslint.config.js, web/tsconfig*.json: owner merges. just e2e not in just check until CI has a browser (m0-009)."
@@ -357,7 +357,7 @@
         "Coverage floors per module (90% domain/query/alerting/identity, 70% elsewhere) are enforced and coverage may not drop versus main."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "From m0-007: CI must also run `just e2e` (Playwright smoke against the real binary; install Chromium with `npx playwright install --with-deps chromium` in web/) and keep its screenshots as artifacts. Until then it runs only locally."
     },
     {
       "id": "m0-010",
@@ -421,7 +421,7 @@
         "Evaluator rubric run on M0 as a whole; verdict recorded in claude-progress.md."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "From m0-007 review: design guardrail 9 (files over 500 lines, functions over 80) is enforced for Go only; add ESLint max-lines / max-lines-per-function for web/ with canaries before this gate passes."
     },
     {
       "id": "m1-001",

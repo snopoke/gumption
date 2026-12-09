@@ -103,13 +103,19 @@ func TestRevalidationByETag(t *testing.T) {
 	}
 }
 
+// wantCSP is spelled out, not read from the constant, so a loosened policy
+// (an 'unsafe-inline' script, a third-party connect-src) fails here.
+const wantCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; " +
+	"base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
 func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 	h := NewHandler(built())
 	for _, target := range []string{"/", "/assets/index-AbC12.js", "/missing.js"} {
-		rec := get(t, h, http.MethodGet, target, nil)
-		hd := rec.Header()
-		if !strings.Contains(hd.Get("Content-Security-Policy"), "script-src 'self'") ||
-			hd.Get("X-Content-Type-Options") != "nosniff" || hd.Get("X-Frame-Options") != "DENY" {
+		hd := get(t, h, http.MethodGet, target, nil).Header()
+		if hd.Get("Content-Security-Policy") != wantCSP ||
+			hd.Get("X-Content-Type-Options") != "nosniff" || hd.Get("X-Frame-Options") != "DENY" ||
+			hd.Get("Referrer-Policy") != "same-origin" {
 			t.Errorf("GET %s: missing security headers: %v", target, hd)
 		}
 	}

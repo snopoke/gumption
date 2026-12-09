@@ -15,9 +15,14 @@ const networkGlobals = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"].m
   name,
   message: "Call the API through the generated client (src/api), never the network directly.",
 }));
-const networkProperties = ["window", "globalThis", "self"].flatMap((object) =>
-  networkGlobals.map(({ name, message }) => ({ object, property: name, message })),
-);
+// ESLint is syntactic: an alias (`const w = window; w.fetch()`) or
+// `Reflect.get` is not caught. Review catches those.
+const networkProperties = [
+  ...["window", "globalThis", "self"].flatMap((object) =>
+    networkGlobals.map(({ name, message }) => ({ object, property: name, message })),
+  ),
+  { object: "navigator", property: "sendBeacon", message: networkGlobals[0]?.message ?? "" },
+];
 
 export default defineConfig(
   // Generated code is never linted or edited; `just gen` writes it.

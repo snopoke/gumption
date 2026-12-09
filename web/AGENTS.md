@@ -30,7 +30,8 @@ shadcn/ui (new-york, zinc) copied into `src/components/ui/` as code we own.
 ## Invariants
 - The UI uses only the public API, through the generated client. ESLint bans
   `fetch`, `XMLHttpRequest`, `WebSocket` and `EventSource` (globals and
-  `window.`/`globalThis.`/`self.` properties) outside `src/api/`;
+  `window.`/`globalThis.`/`self.` properties, and `navigator.sendBeacon`)
+  outside `src/api/`;
   dependency-cruiser bans HTTP client packages and `src/api/gen/` outside
   `src/api/` (`network-only-through-api`, `generated-client-through-api`).
 - Features never import each other (`no-cross-feature`) or the shell; shared
@@ -38,14 +39,17 @@ shadcn/ui (new-york, zinc) copied into `src/components/ui/` as code we own.
 - No `any`, no non-null assertions, no inline `eslint-disable`
   (`noInlineConfig`); `strict`, `noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes` (tsconfig.app.json).
-- `scripts/lint-canaries.mjs` proves every rule above fires (14 cases); a
-  changed rule changes its canary.
+- `scripts/lint-canaries.mjs` proves every rule above fires (19 cases: ESLint,
+  dependency-cruiser, and `tsc` for `strict`, `noUncheckedIndexedAccess`,
+  `exactOptionalPropertyTypes`); a changed rule changes its canary. ESLint is
+  syntactic: an alias (`const w = window; w.fetch()`) or `Reflect.get` is
+  not caught, so review for it.
 - Generated client is current: `just gen-check` covers `src/api/gen/`.
 - `embed.go` serves files with hashed names (`assets/`) as immutable,
   everything else `no-cache` with a content ETag; client routes (no file
   extension) get `index.html`; a missing file with an extension is 404; a
   binary built without the SPA answers 503 (`embed_test.go`). Every response
-  carries a CSP with `script-src 'self'`; the smoke test fails on any console
+  carries a CSP with `script-src 'self'` (the test spells out the whole policy); the smoke test fails on any console
   error, CSP violations included.
 - Calm by default: healthy states are neutral grey; colour (with an icon)
   only for warning and failure.
