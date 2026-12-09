@@ -96,6 +96,23 @@ class GenCheckTest(unittest.TestCase):
         self.problems()
         self.assertEqual(out.read_text(), HEADER + "// edited\n")
 
+    def test_generator_cannot_see_an_enclosing_repository(self):
+        # The copy can land inside a repository (TMPDIR under a checkout);
+        # a generator that asks git must not read that repository.
+        nested_tmp = self.root / "ignored" / "tmp"
+        nested_tmp.mkdir(parents=True)
+        probe = (sys.executable, "-c",
+                 "import subprocess, sys; r = subprocess.run(['git', 'rev-parse', '--show-toplevel'], "
+                 "capture_output=True); r.returncode == 0 and sys.exit('saw ' + r.stdout.decode()); "
+                 "exec(open('fakegen.py').read())")
+        old = tempfile.tempdir
+        tempfile.tempdir = str(nested_tmp)
+        try:
+            problems = gc.check(self.root, probe)
+        finally:
+            tempfile.tempdir = old
+        self.assertEqual(problems, [])
+
     def test_main_exit_codes(self):
         args = ["--root", str(self.root), sys.executable, "fakegen.py"]
         out, err = io.StringIO(), io.StringIO()

@@ -20,7 +20,7 @@ No implementation exists yet, so no test proves these yet: the feature that
 implements one adds its test and names it here.
 
 ## Allowed imports
-Design cell: `domain`, `query`, `metastore` port, `notify` port.
+Design cell: `platform`, `domain`, `query`, `metastore` port, `notify` port.
 
 Enforced by `.go-arch-lint.yml` (components `alerting` and `alerting-impl`):
 - `internal/alerting` (the port) may import: `internal/platform`, `internal/domain`, `internal/query`, `internal/metastore`, `internal/notify`; and itself, from an external test package (`alerting_test`).

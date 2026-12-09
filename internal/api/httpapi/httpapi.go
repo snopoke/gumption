@@ -50,7 +50,16 @@ func New(opts Options) http.Handler {
 		BaseRouter:       mux,
 		ErrorHandlerFunc: s.requestError,
 	})
-	return problemFallback(mux)
+	return noSniff(problemFallback(mux))
+}
+
+// noSniff stops browsers from guessing a content type other than the one
+// each response declares, on every response.
+func noSniff(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		h.ServeHTTP(w, r)
+	})
 }
 
 type server struct {
@@ -100,7 +109,9 @@ func (s *server) responseError(w http.ResponseWriter, r *http.Request, err error
 
 // problemFallback turns the router's own plain-text answers (404 for an
 // unknown path, 405 for a known path with another method) into problem
-// details, keeping the status and the Allow header.
+// details, keeping the status and the Allow header. The router's redirect of
+// an unclean path ("/x/../healthz" -> "/healthz") comes with the matched
+// pattern, so it is served as is.
 func problemFallback(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h, pattern := mux.Handler(r)
@@ -112,11 +123,6 @@ func problemFallback(mux *http.ServeMux) http.Handler {
 		h.ServeHTTP(rec, r)
 		if allow := rec.header.Values("Allow"); len(allow) > 0 {
 			w.Header()["Allow"] = allow
-		}
-		if loc := rec.header.Get("Location"); loc != "" {
-			// A redirect to the cleaned path ("//healthz" -> "/healthz").
-			http.Redirect(w, r, loc, rec.code)
-			return
 		}
 		writeProblem(w, newProblem(rec.code, ""))
 	})
@@ -153,7 +159,6 @@ func writeProblem(w http.ResponseWriter, p gen.Problem) {
 		panic(errors.Join(errors.New("httpapi: marshal problem"), err))
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(int(p.Status))
 	if _, err := w.Write(append(body, '\n')); err != nil {
 		return // the client went away; the status is already sent

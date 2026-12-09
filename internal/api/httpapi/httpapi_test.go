@@ -45,6 +45,9 @@ func decodeProblem(t *testing.T, rec *httptest.ResponseRecorder) gen.Problem {
 	if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
 		t.Fatalf("Content-Type = %q, want application/problem+json", ct)
 	}
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
+	}
 	var p gen.Problem
 	dec := json.NewDecoder(rec.Body)
 	dec.DisallowUnknownFields()
@@ -71,6 +74,9 @@ func TestHealthzIsAlwaysOK(t *testing.T) {
 	}
 	if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
 		t.Errorf("Content-Type = %q", ct)
+	}
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q, want nosniff", got)
 	}
 }
 
@@ -115,6 +121,33 @@ func TestReadyzNamesFailingChecks(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "secret-host") || !strings.Contains(logs.String(), "check=slow") {
 		t.Errorf("log does not record the causes: %s", logs.String())
+	}
+}
+
+// deadlineCheck records the deadline its context carries.
+type deadlineCheck struct{ deadline *time.Time }
+
+func (deadlineCheck) Name() string { return "deadline" }
+
+func (c deadlineCheck) Ready(ctx context.Context) error {
+	d, ok := ctx.Deadline()
+	if !ok {
+		return errors.New("no deadline")
+	}
+	*c.deadline = d
+	return nil
+}
+
+func TestReadyzDefaultTimeout(t *testing.T) {
+	var deadline time.Time
+	h := httpapi.New(httpapi.Options{Checks: []api.ReadinessCheck{deadlineCheck{&deadline}}})
+	start := time.Now()
+	rec := do(t, h, http.MethodGet, "/readyz")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", rec.Code, rec.Body.String())
+	}
+	if got := deadline.Sub(start); got < httpapi.DefaultReadyTimeout-time.Second || got > httpapi.DefaultReadyTimeout+time.Second {
+		t.Errorf("check deadline %v after the request, want about %v", got, httpapi.DefaultReadyTimeout)
 	}
 }
 

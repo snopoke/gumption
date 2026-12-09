@@ -22,6 +22,9 @@ var unversionedPaths = []string{"/healthz", "/readyz"}
 
 var httpMethods = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 
+// pathItemFields are the other keys an OpenAPI 3.1 Path Item may have.
+var pathItemFields = []string{"summary", "description", "servers", "parameters", "$ref"}
+
 // permission is "public" or "<resource>:<action>", e.g. "runs:read".
 var permission = regexp.MustCompile(`^(public|[a-z][a-z_]*:[a-z][a-z_]*)$`)
 
@@ -61,7 +64,12 @@ func operationProblems(s spec) []string {
 		}
 		for _, method := range sortedKeys(item) {
 			if !slices.Contains(httpMethods, method) {
-				continue // parameters, summary, ...
+				if !slices.Contains(pathItemFields, method) {
+					// "GET" or "Get" is not an operation to OpenAPI, so it
+					// would escape every check here.
+					out = append(out, fmt.Sprintf("%s: unknown path item key %q", path, method))
+				}
+				continue
 			}
 			node := item[method]
 			var op operation
@@ -197,6 +205,23 @@ func TestCheckerCatchesBrokenOperations(t *testing.T) {
 			}
 		})
 	}
+	t.Run("every method is checked", func(t *testing.T) {
+		// Spelled out, not httpMethods: the test must not trust the list it checks.
+		for _, m := range []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"} {
+			doc := "openapi: 3.1.0\npaths:\n  /api/v1/runs:\n    " + m + ":" + strings.Replace(good, "x-permission: runs:read", "", 1) + "\n"
+			got := strings.Join(operationProblems(loadSpec(t, []byte(doc))), "\n")
+			if !strings.Contains(got, strings.ToUpper(m)+" /api/v1/runs: no x-permission") {
+				t.Errorf("%s: problems = %q", m, got)
+			}
+		}
+	})
+	t.Run("upper-case method and path item fields", func(t *testing.T) {
+		doc := "openapi: 3.1.0\npaths:\n  /api/v1/runs:\n    summary: Runs\n    parameters: []\n    GET:" + good + "\n"
+		got := strings.Join(operationProblems(loadSpec(t, []byte(doc))), "\n")
+		if got != `/api/v1/runs: unknown path item key "GET"` {
+			t.Errorf("problems = %q", got)
+		}
+	})
 	t.Run("duplicate operationId", func(t *testing.T) {
 		doc := "openapi: 3.1.0\npaths:\n  /api/v1/a:\n    get:" + good + "\n  /api/v1/b:\n    get:" + good + "\n"
 		got := strings.Join(operationProblems(loadSpec(t, []byte(doc))), "\n")

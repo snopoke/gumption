@@ -26,7 +26,7 @@ and `cmd/gumption` may import (ADR 0002).
 - Generated code matches the contract: `just gen-check`.
 
 ## Allowed imports
-Design cell: service ports only, never adapters.
+Design cell: `platform`, `domain`, service ports only, never adapters.
 
 Enforced by `.go-arch-lint.yml` (components `api` and `api-impl`):
 - `internal/api` (the port) may import: `internal/platform`, `internal/domain`, `internal/ingest`, `internal/query`, `internal/identity`, `internal/alerting`, `internal/notify`, `internal/probes`; and itself, from an external test package (`api_test`).

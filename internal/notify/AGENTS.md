@@ -20,7 +20,7 @@ No implementation exists yet, so no test proves these yet: the feature that
 implements one adds its test and names it here.
 
 ## Allowed imports
-Design cell: `domain`.
+Design cell: `platform`, `domain`.
 
 Enforced by `.go-arch-lint.yml` (components `notify` and `notify-impl`):
 - `internal/notify` (the port) may import: `internal/platform`, `internal/domain`; and itself, from an external test package (`notify_test`).
