@@ -11,8 +11,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 8 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27).
-- m0-006: `in_progress` on `claude/m0-006-1796775594` (contract + generated server + `gumption serve` + `just gen-check`); in review. Touches `api/openapi.yaml`, `docs/design.md`, `.go-arch-lint.yml`, `docs/adr/`: the owner merges.
+- Features passing: 9 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27; m0-006 on PR #28).
+- m0-006: `passing` on PR #28 (`claude/m0-006-1796775594`), reviewer Accept in round 2; waiting for the owner to merge. Touches `api/openapi.yaml`, `docs/design.md`, `.go-arch-lint.yml`, `docs/adr/`: the owner merges.
 - D-011 answered (C) and applied on the m0-006 branch; takes effect on `main` when that PR merges.
 - Open human decisions: none.
 - Current blocker: none.
@@ -129,4 +129,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - No graceful shutdown in `serve`: it needs a goroutine, and naked `go` is only allowed in `internal/platform`, which has no supervisor yet. Add one with the first long-running worker.
   - Readiness failures return `application/problem+json` with a `checks` extension member, so the error convention has no exception.
 - Canaries: a hand edit of `internal/api/gen/server.gen.go` fails `just check` (gen-check: "stale"); a spec edit without `just gen` fails gen-check; removing `x-permission` from `/readyz` fails `TestEveryOperationDeclaresPermission`; a wrong healthz body fails the contract validation. All reverted.
+- Verification run: see m0-006 `evidence`. `just check` exit 0; clean-clone `./init.sh` exit 0; CI `verify` green.
+- Review: round 1 **Revise** (19/19 reviewer mutations caught; `TestDefaultCheckTimeout` used a wall-clock window; `internal/identity/AGENTS.md` missing from the human-owned list). Fixed: monotonic bounds `[start+T, end+T]`. Round 2: **Accept** (all 2s).
+- Known risk or unresolved issue: `serve` has no graceful shutdown; kin-openapi's 3.1 support is partial.
+- Next best step: the owner reviews and merges PR #28, then close #22. Next ready feature: m0-008 (m0-007 needs #28 merged).
 

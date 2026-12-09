@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: on `claude/m0-006-1796775594`, `api/openapi.yaml` (3.1) defines `/healthz`, `/readyz` and the shared conventions; `just gen` generates the strict server into `internal/api/gen`; `internal/api/server` serves it; `gumption serve` answers `curl localhost:8080/healthz` with 200. `just check` (now with `gen-check`) is green.
+- What is currently working: m0-006 is `passing` (reviewer Accept in round 2) on PR #28; on `claude/m0-006-1796775594`, `api/openapi.yaml` (3.1) defines `/healthz`, `/readyz` and the shared conventions; `just gen` generates the strict server into `internal/api/gen`; `internal/api/server` serves it; `gumption serve` answers `curl localhost:8080/healthz` with 200. `just check` (now with `gen-check`) is green.
 - What verification actually ran: the five m0-006 verification steps (pointers in its `evidence`), plus canaries for gen-check (hand edit, spec edit without regenerating), x-permission and response validation.
 
 ## Changed This Session
@@ -24,7 +24,7 @@
 ## Next Best Step
 
 - If PR #28 (m0-006) is still open: wait for the owner's merge; do not merge it. After it merges, close D-011's issue #22 (DECISIONS.md step 2): the answer was recorded and applied in #28, but the issue was left open until the change reaches `main`.
-- Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing` (m0-007 web skeleton needs m0-006 merged).
+- Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing` (m0-008 per the brief; m0-007 web skeleton needs #28 merged).
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands
