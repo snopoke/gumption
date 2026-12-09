@@ -20,10 +20,10 @@ No implementation exists yet, so no test proves these yet: the feature that
 implements one adds its test and names it here.
 
 ## Allowed imports
-Design cell: `domain`, `metastore` port.
+Design cell: `platform`, `domain`, `metastore` port.
 
 Enforced by `.go-arch-lint.yml` (components `identity` and `identity-impl`):
-- `internal/identity` (the port) may import: `internal/domain`, `internal/metastore`; and itself, from an external test package (`identity_test`).
+- `internal/identity` (the port) may import: `internal/platform`, `internal/domain`, `internal/metastore`; and itself, from an external test package (`identity_test`).
 - `internal/identity/...` (implementations) may import any package of this module plus the same list.
 - Third-party modules: allowed in the port and in implementations.
 

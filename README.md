@@ -24,8 +24,15 @@ The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint) is pinned in
 ./init.sh                     # install pinned tools, run `just check`
 just check                    # every verification step (CI runs the same)
 just run version              # go run ./cmd/gumption version
+just run serve                # serve the API on :8080 (--listen ADDR to change)
+just gen                      # regenerate code from api/openapi.yaml; commit it
 just --list                   # all recipes
 ```
+
+The API contract is [`api/openapi.yaml`](api/openapi.yaml) (conventions:
+[`docs/api/conventions.md`](docs/api/conventions.md)). `just gen` writes the Go
+server stubs into `internal/api/gen/`; `just check` runs `just gen-check`,
+which regenerates on a temporary copy and fails if the committed code differs.
 
 `just check` includes `just lint`: golangci-lint with the strict preset in
 [`.golangci.yml`](.golangci.yml). Beyond the standard linters it fails on

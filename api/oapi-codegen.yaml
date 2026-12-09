@@ -1,0 +1,13 @@
+# oapi-codegen configuration for the Go server (`just gen`). Output is
+# generated code: never edit it by hand; change api/openapi.yaml and rerun
+# `just gen`. `just check` regenerates and fails if the committed file differs.
+package: gen
+output: internal/api/gen/server.gen.go
+generate:
+  std-http-server: true
+  strict-server: true
+  models: true
+output-options:
+  # Keep the generated file reproducible and free of a spec copy: the
+  # contract lives in api/openapi.yaml only.
+  skip-prune: false

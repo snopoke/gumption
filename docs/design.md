@@ -100,21 +100,21 @@ The Web UI has no private endpoints: if the UI can do it, a script can do it wit
 
 ### Modules and boundaries
 
-Each module is a Go package under `internal/` with a public interface file (`port.go`) and private implementation. Arrows below are the only allowed imports; CI fails on any other (see AI guardrails).
+Each module is a Go package under `internal/` with a public interface file (`port.go`) and private implementation. Arrows below are the only allowed imports; CI fails on any other (see AI guardrails). Every module may import `platform`, and every module but `platform` may import `domain` (D-011).
 
 | Module | Owns | May import |
 | --- | --- | --- |
 | `platform` | Config, logging, self-metrics, clock, ID generation | stdlib only |
 | `domain` | Event, run, and query types; merge rules; validation. Pure code, no I/O | `platform` |
-| `ingest` | HTTP intake, ingest-key auth, decoding, validation, batching, write to `EventSink` | `domain`, `eventstore` port, `metastore` port |
-| `eventstore` | `EventStore` port + ClickHouse adapter: inserts, run stitching, rollups, retention | `domain` |
-| `metastore` | PostgreSQL via sqlc: projects, users, rules, dashboards, error-group status | `domain` |
-| `query` | Turns `MetricQuery` and `RunListQuery` into store reads; picks raw, 1-minute or 1-hour tier | `domain`, `eventstore` port |
-| `identity` | Users, sessions, invites, API tokens, project membership, authorisation checks | `domain`, `metastore` port |
-| `alerting` | Rule evaluation, alert state machine, dispatch with cooldown | `domain`, `query`, `metastore` port, `notify` port |
-| `notify` | `Notifier` port + built-in plugins (Slack, Instatus, webhook, email) | `domain` |
-| `probes` | `BrokerProbe` port + plugins; scheduled depth sampling | `domain`, `ingest` sink |
-| `api` | Handlers generated from OpenAPI; thin mapping to services | service ports only, never adapters |
+| `ingest` | HTTP intake, ingest-key auth, decoding, validation, batching, write to `EventSink` | `platform`, `domain`, `eventstore` port, `metastore` port |
+| `eventstore` | `EventStore` port + ClickHouse adapter: inserts, run stitching, rollups, retention | `platform`, `domain` |
+| `metastore` | PostgreSQL via sqlc: projects, users, rules, dashboards, error-group status | `platform`, `domain` |
+| `query` | Turns `MetricQuery` and `RunListQuery` into store reads; picks raw, 1-minute or 1-hour tier | `platform`, `domain`, `eventstore` port |
+| `identity` | Users, sessions, invites, API tokens, project membership, authorisation checks | `platform`, `domain`, `metastore` port |
+| `alerting` | Rule evaluation, alert state machine, dispatch with cooldown | `platform`, `domain`, `query`, `metastore` port, `notify` port |
+| `notify` | `Notifier` port + built-in plugins (Slack, Instatus, webhook, email) | `platform`, `domain` |
+| `probes` | `BrokerProbe` port + plugins; scheduled depth sampling | `platform`, `domain`, `ingest` sink |
+| `api` | Handlers generated from OpenAPI; thin mapping to services | `platform`, `domain`, service ports only, never adapters |
 | `web` | React SPA, embedded in the binary with `go:embed` | generated API client only |
 
 ### Process roles

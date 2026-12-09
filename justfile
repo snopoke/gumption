@@ -11,7 +11,7 @@ default:
     @just --list
 
 # Run every verification step. Must stay green on main.
-check: harness fmt-check build vet lint lint-canaries arch arch-canaries test
+check: harness gen-check fmt-check build vet lint lint-canaries arch arch-canaries test
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
@@ -42,6 +42,20 @@ _go-files:
     set -euo pipefail
     git ls-files -z --cached --others --exclude-standard -- '*.go' |
       while IFS= read -r -d '' f; do if [ -f "$f" ]; then printf '%s\0' "$f"; fi; done
+
+# Regenerate code from its contract: the Go server stubs in internal/api/gen
+# from api/openapi.yaml (config: api/oapi-codegen.yaml). The output directory
+# is cleared first, so it holds generated files only. Commit the result.
+gen:
+    rm -rf internal/api/gen
+    mkdir -p internal/api/gen
+    go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
+
+# Fail if generated code differs from what `just gen` writes (hand edits,
+# or a contract change without regenerating). Runs `just gen` on a
+# temporary copy of the project; never modifies the project.
+gen-check:
+    python3 scripts/gen_check.py
 
 # Compile everything; -o /dev/null so no binary lands in the repo.
 build:

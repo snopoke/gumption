@@ -2,33 +2,34 @@
 
 ## Verified Now
 
-- What is currently working: m0-005 is `passing` (reviewer Accept in round 2) with its merge rules on `sk/dreamy-knuth-w9f6m8` (PR #27). `domain.Merge` is commutative, associative and idempotent with the zero `Run` as identity; `domain.MergeEvents` folds events into one run per (task_id, attempt). `just check` is green; `internal/domain` coverage 98.0%.
-- What verification actually ran: the five m0-005 verification steps (pointers in its `evidence`) and about 30 mutations of `run.go`/`run_compare.go`, each caught.
+- What is currently working: m0-006 is `passing` (reviewer Accept in round 2) on PR #28; on `claude/m0-006-1796775594`, `api/openapi.yaml` (3.1) defines `/healthz`, `/readyz` and the shared conventions; `just gen` generates the strict server into `internal/api/gen`; `internal/api/server` serves it; `gumption serve` answers `curl localhost:8080/healthz` with 200. `just check` (now with `gen-check`) is green.
+- What verification actually ran: the five m0-006 verification steps (pointers in its `evidence`), plus canaries for gen-check (hand edit, spec edit without regenerating), x-permission and response validation.
 
 ## Changed This Session
 
-- Code or behavior added: `internal/domain/run.go`, `run_compare.go`, `run_test.go`, `run_property_test.go`; `docs/concepts/runs-and-merge-rules.md`.
-- Infrastructure or harness changes: none. Session 007 moved to `docs/progress/2026-12.md`.
-- Decisions: in the Session 012 entry of `claude-progress.md` and the concept page. Notably, a run's tags come from one event (the earliest with tags), not a union. No new human question. D-011 (#22) still has no answer.
+- Code or behavior added: `api/openapi.yaml`, `api/oapi-codegen.yaml`, `internal/api/{port.go,contract_test.go,gen/,server/}`, `cmd/gumption/serve.go`, `scripts/gen_check.py` (+ tests), `just gen` and `just gen-check`, `docs/api/conventions.md`.
+- Infrastructure or harness changes: `just check` runs `gen-check` second. oapi-codegen is pinned by a `tool` directive in `go.mod`. D-011 applied (design table, `.go-arch-lint.yml`, arch canaries, ADR 0002, module `AGENTS.md`). Session 008 moved to `docs/progress/2026-12.md`.
+- Decisions: in the Session 013 entry of `claude-progress.md` and in `docs/api/conventions.md`. No new human question.
 
 ## Broken Or Unverified
 
 - Known defect: none.
-- Unverified path: nothing consumes `Run` yet; the ClickHouse `task_runs` view does not exist.
+- Unverified path: `/readyz` has no real check registered yet (no store exists).
 - Risk for the next session:
-  - The eventstore feature must reproduce the same rules in ClickHouse, including the value tie-breaks for a reused event ID; test it against `domain.MergeEvents`.
-  - Tags added by the worker after enqueue are dropped when the enqueue event had tags. Revisit with pilot data.
-  - The `ts` year range (1970–9999) applies to the written year, not to UTC. m1-003 (intake) must reject or clamp out-of-range UTC years; see its `notes`.
-  - `TestSchemaAndDomainAgreeOnHugeExponents` adds about 9 s to `just check`. Moving it out needs the owner.
+  - `gumption serve` has no graceful shutdown; the first long-running worker should add a supervised goroutine helper to `internal/platform` and use it here.
+  - kin-openapi's OpenAPI 3.1 support is partial; check that new 3.1-only constructs load and generate.
+  - oapi-codegen prunes unused components, so the pagination and time types appear in Go only when an operation uses them.
+  - The PR touches human-owned paths (`api/openapi.yaml`, `docs/design.md`, `.go-arch-lint.yml`, `docs/adr/`); only the owner merges it.
 
 ## Next Best Step
 
-- If PR #27 is still open: Accept is recorded in its description; merge it once CI is green (agent-owned, no `human_gate`).
-- Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing`.
+- If PR #28 (m0-006) is still open: wait for the owner's merge; do not merge it. After it merges, close D-011's issue #22 (DECISIONS.md step 2): the answer was recorded and applied in #28, but the issue was left open until the change reaches `main`.
+- Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing` (m0-008 per the brief; m0-007 web skeleton needs #28 merged).
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands
 
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
-- Focused debug command: `go test -count=1 -cover -run 'Merge|Derived|RunState|RunFrom' ./internal/domain/`
+- Focused debug command: `go test -count=1 -cover ./internal/api/... ./cmd/gumption/ && just gen-check`
+- Run: `go run ./cmd/gumption serve --listen 127.0.0.1:8080` then `curl -i localhost:8080/healthz`
