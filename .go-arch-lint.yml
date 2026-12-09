@@ -76,6 +76,9 @@ components:
   # web/ needs its own entry. (Go files in web/node_modules are npm code;
   # scripts/arch.py checks a copy without them.)
   web: { in: web }
+  # schema/embed.go embeds the SQL migrations (go:embed) for the binary.
+  # Only the root package.
+  schema: { in: schema }
 
 deps:
   # platform: stdlib only
@@ -178,11 +181,17 @@ deps:
       - api
       - api-impl
       - web
+      - schema
     anyVendorDeps: true
   # web: stdlib only; it serves files, and the SPA reaches the server over
   # HTTP through the public API. Itself, for an external test package.
   web:
     mayDependOn: [web]
+  # schema: stdlib only; it embeds files. Only cmd/ imports it and hands each
+  # store module its migrations as an fs.FS. Itself, for an external test
+  # package.
+  schema:
+    mayDependOn: [schema]
   lint-rules:
     canUse: [ruleguard-dsl]
     # Deep scan type-checks packages, and the ruleguard build tag hides
