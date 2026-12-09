@@ -23,7 +23,7 @@
 
 ## Next Best Step
 
-- If the m0-006 PR is still open: wait for the owner's merge; do not merge it.
+- If PR #28 (m0-006) is still open: wait for the owner's merge; do not merge it. After it merges, close D-011's issue #22 (DECISIONS.md step 2): the answer was recorded and applied in #28, but the issue was left open until the change reaches `main`.
 - Then the lowest `priority` `not_started` feature in `feature_list.json` whose dependencies are `passing` (m0-007 web skeleton needs m0-006 merged).
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
