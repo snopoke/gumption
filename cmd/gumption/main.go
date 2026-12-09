@@ -23,6 +23,8 @@ Usage:
 
 Commands:
   serve     serve the API and web UI (flags: --listen ADDR, default :8080)
+  migrate   apply the PostgreSQL and ClickHouse migrations
+            (flags: --postgres DSN, --clickhouse DSN)
   version   print the version and exit
   help      show this help
 `
@@ -33,8 +35,13 @@ func main() {
 
 // run executes one CLI invocation and returns the process exit code.
 func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "serve" {
-		return runServe(args[1:], stderr)
+	if len(args) > 0 {
+		switch args[0] {
+		case "serve":
+			return runServe(args[1:], stderr)
+		case "migrate":
+			return runMigrate(args[1:], stdout, stderr)
+		}
 	}
 	out, text, code := dispatch(args, stdout, stderr)
 	if _, err := io.WriteString(out, text); err != nil {
