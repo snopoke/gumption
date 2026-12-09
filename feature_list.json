@@ -261,8 +261,8 @@
       "area": "api",
       "title": "OpenAPI skeleton with generated server and drift check",
       "user_visible_behavior": "api/openapi.yaml exists with /healthz, /readyz and the shared conventions; Go server stubs are generated from it, and CI fails if generated code is stale.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "claude/m0-006-1796775594",
       "depends_on": [
         "m0-003"
       ],
