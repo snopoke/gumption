@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: on `sk/awesome-euler-8y3ob9` (PR #31, m0-008): `compose.yaml` starts PostgreSQL 18 and ClickHouse 25.8, with ClickHouse in low-memory mode. `gumption migrate` applies the embedded goose migrations of `schema/postgres` and `schema/clickhouse` behind a PostgreSQL advisory lock. sqlc output is in `internal/metastore/postgres/sqlcgen`, covered by `just gen-check`. `just test-integration` runs testcontainers round trips and the concurrent-migrator tests. `just check` is green.
+- What is currently working: m0-008 is `passing` (reviewer Accept, round 1) on PR #31, branch `sk/awesome-euler-8y3ob9`. On it, `compose.yaml` starts PostgreSQL 18 and ClickHouse 25.8, with ClickHouse in low-memory mode. `gumption migrate` applies the embedded goose migrations of `schema/postgres` and `schema/clickhouse` behind a PostgreSQL advisory lock. sqlc output is in `internal/metastore/postgres/sqlcgen`, covered by `just gen-check`. `just test-integration` runs testcontainers round trips and the concurrent-migrator tests. `just check` is green.
 - What verification actually ran: the five m0-008 verification steps (pointers in its `evidence`, details in `docs/evidence/m0-008/verification.md`), the mutation checks (no-op lock, stale sqlc output), and two real `gumption migrate` processes started together.
 
 ## Changed This Session
@@ -21,7 +21,7 @@
 
 ## Next Best Step
 
-- The owner reviews and merges PR #31. After that, m0-009 (CI), which must also run `just test-integration` (Docker is available on GitHub runners) and `just e2e`.
+- The owner reviews and merges PR #31. Optional reviewer follow-ups are in the m0-008 `notes`. After that, m0-009 (CI), which must also run `just test-integration` (Docker is available on GitHub runners) and `just e2e`.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands
