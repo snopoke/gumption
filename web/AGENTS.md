@@ -49,8 +49,9 @@ shadcn/ui (new-york, zinc) copied into `src/components/ui/` as code we own.
   everything else `no-cache` with a content ETag; client routes (no file
   extension) get `index.html`; a missing file with an extension is 404; a
   binary built without the SPA answers 503 (`embed_test.go`). Every response
-  carries a CSP with `script-src 'self'` (the test spells out the whole policy); the smoke test fails on any console
-  error, CSP violations included.
+  carries a CSP with `script-src 'self'` (the test spells out the whole
+  policy); the smoke test fails on any console error, CSP violations
+  included.
 - Calm by default: healthy states are neutral grey; colour (with an icon)
   only for warning and failure.
 

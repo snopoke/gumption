@@ -291,7 +291,7 @@
       "area": "web",
       "title": "Web app skeleton on the generated API client",
       "user_visible_behavior": "A React 19 + TypeScript strict SPA builds, is embedded in the binary, and talks to the server only through a client generated from api/openapi.yaml.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "claude/m0-007-1796804411",
       "depends_on": [
         "m0-006"
@@ -309,7 +309,8 @@
         "Step 2: `just gen` writes web/src/api/gen/schema.gen.ts (openapi-typescript 7.13.0); client in web/src/api (openapi-fetch 0.17.0). gen-check flagged a hand edit (stale), a spec edit without regen (stale), a deleted file (missing).",
         "Step 3: web/eslint.config.js bans any, non-null assertions, network globals outside src/api; web/.dependency-cruiser.cjs no-cross-feature, network-only-through-api. `just web-lint-canaries`: 19 cases (incl. tsc strict flags) ok; disabling a rule or flag fails them.",
         "Step 4: `just e2e`: 6 passed (light+dark; overview, client route, API 404 problem+json; no console/CSP errors). Screenshots docs/evidence/m0-007/overview-chromium.png, overview-chromium-dark.png, not-found-*.png. go test ./web/ (94.4%, full CSP asserted), TestRoutesSplitAPIFromUI.",
-        "Step 5: `mise exec -- just check` exit 0 incl. web-typecheck, web-lint, web-lint-canaries, web-test (Vitest 2 passed), web-build. Clean-clone ./init.sh exit 0, tree clean after."
+        "Step 5: `mise exec -- just check` exit 0 incl. web-typecheck, web-lint, web-lint-canaries, web-test (Vitest 2 passed), web-build. Clean-clone ./init.sh exit 0, tree clean after.",
+        "Review: round 1 Revise (stale dark screenshots, no tsc canaries, e2e CI follow-up); round 2 Accept, all 2s, on 1ab0325. CI verify green on 1ab0325. PR https://github.com/snopoke/gumption/pull/30 (owner merges: human-owned paths)."
       ],
       "notes": "Branch claude/m0-007-1796804411. Touches human-owned .go-arch-lint.yml, .github/CODEOWNERS, web/.dependency-cruiser.cjs, web/eslint.config.js, web/tsconfig*.json: owner merges. just e2e not in just check until CI has a browser (m0-009)."
     },

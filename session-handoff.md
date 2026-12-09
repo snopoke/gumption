@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: on `claude/m0-007-1796804411`, `web/` is a React 19 + TypeScript strict SPA (Vite, TanStack Router + Query, Tailwind v4, shadcn/ui) that reaches the server only through the client generated from `api/openapi.yaml`. `gumption serve` serves it at `/` (embedded with `go:embed`) and the API at `/api/`, `/ingest/`, `/healthz`, `/readyz`. `just check` (now with `web-deps` and `web-check`) is green; `just e2e` (Playwright) passes.
+- What is currently working: m0-007 is `passing` (reviewer Accept in round 2) on PR #30; on `claude/m0-007-1796804411`, `web/` is a React 19 + TypeScript strict SPA (Vite, TanStack Router + Query, Tailwind v4, shadcn/ui) that reaches the server only through the client generated from `api/openapi.yaml`. `gumption serve` serves it at `/` (embedded with `go:embed`) and the API at `/api/`, `/ingest/`, `/healthz`, `/readyz`. `just check` (now with `web-deps` and `web-check`) is green; `just e2e` (Playwright) passes.
 - What verification actually ran: the five m0-007 verification steps (pointers in its `evidence`), drift-check canaries for the TS client, web lint canaries with rules weakened, clean-clone `./init.sh`.
 
 ## Changed This Session
@@ -14,7 +14,7 @@
 ## Broken Or Unverified
 
 - Known defect: none.
-- Unverified path: `just e2e` is not in `just check` or CI (no browser there yet; m0-009 should add `npx playwright install --with-deps chromium` and run it).
+- Unverified path: `just e2e` is not in `just check` or CI (no browser there yet); m0-009's notes say to add `npx playwright install --with-deps chromium` and run it. TypeScript has no 500-line / 80-line limits yet (m0-012 notes).
 - Risk for the next session:
   - An npm package with Go files that import a third-party Go module is still fine (copies drop `node_modules`), but a project file importing from `web/node_modules` fails `just arch` by design.
   - The PR touches human-owned paths (`.go-arch-lint.yml`, `.github/CODEOWNERS`, `web/.dependency-cruiser.cjs`, `web/eslint.config.js`, `web/tsconfig*.json`); only the owner merges it.
@@ -22,7 +22,7 @@
 
 ## Next Best Step
 
-- If the m0-007 PR is still in review: drive the reviewer rounds; after Accept, commit `passing`, mark ready and leave it for the owner.
+- If PR #30 (m0-007) is still open: wait for the owner's merge; do not merge it. If the owner asks for changes, fix them on the same branch and get a fresh reviewer Accept.
 - Then the lowest `priority` `not_started` feature whose dependencies are `passing`: m0-008 (dev dependencies, migrations, integration harness). m0-009 (CI) needs m0-007 merged.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
