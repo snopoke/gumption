@@ -9,7 +9,7 @@
 
 - Code or behavior added: `cmd/gumption/sim/` (profile, default profile, generator, run simulation, encoder, sinks, tests), `cmd/gumption/sim.go` + tests, `sim` in the usage text of `cmd/gumption/main.go`.
 - Docs: `docs/sim.md`, README command list.
-- Infrastructure or harness changes: none. Session 011 moved to `docs/progress/2026-12.md`.
+- Infrastructure or harness changes: none. Sessions 011 and 012 moved to `docs/progress/2026-12.md`. `main` (PR #31 m0-008, PR #33) was merged into this branch; conflicts resolved keeping both `migrate` and `sim`.
 - Decisions: in the Session 017 entry of `claude-progress.md` (sim under `cmd/`, rate = runs/s, backfill vs `--realtime`, seeded UUIDv7). No new human question.
 
 ## Broken Or Unverified
@@ -18,13 +18,13 @@
 - Memory grows with the attempts in flight (rate × time queued and running): ~2.1 GB at the maximum `--rate=1000000` for 5 s (docs/sim.md → Memory).
 - Unverified path: `--url` against the real ingest endpoint (m1-003 does not exist yet); covered by `httptest` servers only. `--realtime` is tested with a fake clock, not the wall clock.
 - Risk for the next session:
-  - PR #31 (m0-008) waits on the owner and also edits `cmd/gumption/main.go`, `claude-progress.md` (its entry is Session 016) and `docs/progress/2026-12.md`. Whichever PR merges second resolves those conflicts: keep both subcommands and both session entries, and keep only the last 5 sessions.
+  - Docker is not running in a fresh cloud sandbox. Start it with `dockerd > /tmp/dockerd.log 2>&1 &` before `just db-up` or `just test-integration` (from m0-008).
   - Two sessions have built the same feature before. Check open PRs and branches before picking a feature.
 
 ## Next Best Step
 
 - If this PR (m0-011) is not merged yet: finish its review and merge it (agent-owned paths only).
-- Then: m0-009 (CI) once the owner merges PR #31 (m0-008); until then no M0 feature is ready (m0-010 and m0-012 depend on m0-009). If nothing is ready, M1 features all depend on m0-012, so the next builder may have nothing to start: say so and stop.
+- Then: m0-009 (CI), now ready since m0-008 merged (PR #31). It must also run `just test-integration` (Docker is available on GitHub runners) and `just e2e`. Optional m0-008 reviewer follow-ups are in its `notes`.
 - What must not change: `docs/design.md` and the lint limits, unless the owner approves.
 
 ## Commands

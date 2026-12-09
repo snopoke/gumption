@@ -12,11 +12,13 @@ there, and compares every file under each generated directory, both ways:
 - missing: `just gen` writes a file the repo does not have;
 - extra:   the repo has a file in a generated directory that `just gen` does
            not write (for example the output of a removed generator);
-- claims:  a Go file outside the generated directories has the standard
-           "// Code generated ... DO NOT EDIT." header before its package
-           clause (read as scripts/check_nolint.py reads it). golangci-lint
-           skips such files, so a hand-written file could escape lint by
-           claiming the header.
+- claims:  a Go file outside the generated directories has a line that
+           says "Code generated ... DO NOT EDIT" before its package clause.
+           golangci-lint skips files that Go reads as generated, so a
+           hand-written file could escape lint by claiming the header. This
+           reader over-approximates Go's (go/ast.IsGenerated): a leading
+           block comment, CRLF line ends or the text inside a block comment
+           do not hide a claim.
 
 The project itself is never modified. Generated directories hold generated
 files only; hand-written code goes elsewhere.
@@ -26,19 +28,17 @@ Run by `just gen-check` (part of `just check`). Fix a failure with
 """
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_nolint import is_generated  # noqa: E402
-
 ROOT = Path(__file__).resolve().parent.parent
 
 # Directories whose every file `just gen` writes. Add one with each generator.
-GENERATED_DIRS = ("internal/api/gen", "web/src/api/gen")
+GENERATED_DIRS = ("internal/api/gen", "web/src/api/gen", "internal/metastore/postgres/sqlcgen")
 
 # Installed dependencies a generator needs, linked into the copy (git ignores
 # them, so they are not copied): openapi-typescript runs from web/node_modules.
@@ -90,6 +90,25 @@ def compare(gen_dir: str, regenerated: dict[str, bytes], committed: dict[str, by
     return problems
 
 
+CLAIM = re.compile(r"Code generated .* DO NOT EDIT")
+PACKAGE = re.compile(r"^\s*package\s")
+
+
+def claims_generated(text: str) -> bool:
+    """True if a line before the package clause claims generated code.
+
+    Deliberately looser than Go's rule, so that nothing Go or golangci-lint
+    treats as generated is missed; a hand-written file has no reason to
+    say "Code generated ... DO NOT EDIT" before `package` at all.
+    """
+    for line in text.splitlines():
+        if PACKAGE.match(line):
+            return False
+        if CLAIM.search(line):
+            return True
+    return False
+
+
 def false_claims(root: Path, gen_dirs: tuple[str, ...]) -> list[str]:
     """Go files outside gen_dirs whose header says they are generated."""
     problems = []
@@ -100,7 +119,7 @@ def false_claims(root: Path, gen_dirs: tuple[str, ...]) -> list[str]:
             text = (root / rel).read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        if is_generated(text):
+        if claims_generated(text):
             problems.append(f"claims: {rel} has the generated-code header but is outside "
                             f"the generated directories ({', '.join(gen_dirs)}); lint skips it")
     return problems

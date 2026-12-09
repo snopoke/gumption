@@ -120,6 +120,17 @@ WEB_PKG = f"{MODULE_PATH}/web"
 WEB_FILE = "/web/web.go"
 WEB_TEST_FILE = "/web/web_ext_test.go"
 
+# schema/ (component `schema`) embeds the SQL migrations. Like web/, it may
+# import only the standard library and itself, and only cmd/ may import it:
+# cmd/ hands each store module its migrations as an fs.FS.
+SCHEMA_PKG = f"{MODULE_PATH}/schema"
+SCHEMA_FILE = "/schema/schema.go"
+SCHEMA_TEST_FILE = "/schema/schema_ext_test.go"
+
+# Root packages outside internal/ that only cmd/ may import: file, external
+# test file, and the package itself.
+LEAF_PKGS = ((WEB_FILE, WEB_TEST_FILE, WEB_PKG), (SCHEMA_FILE, SCHEMA_TEST_FILE, SCHEMA_PKG))
+
 
 # Packages of each module in the matrix: the port (root), an implementation
 # one level down and one nested two levels down.
@@ -143,11 +154,13 @@ def matrix_imports(rules: Rules) -> dict[str, list[str]]:
         for sub in SUBPACKAGES:
             pkg = f"{MODULE_PATH}/internal/{m}{sub}"
             name = (sub or "/" + m).rsplit("/", 1)[1]
-            files[f"/internal/{m}{sub}/{name}.go"] = [p for p in every if p != pkg] + [WEB_PKG, VENDOR_IMPORT]
-            files[f"/internal/{m}{sub}/{name}_ext_test.go"] = every + [WEB_PKG, VENDOR_IMPORT]
-    files["/cmd/gumption/main.go"] = every + [WEB_PKG, VENDOR_IMPORT]
-    files[WEB_FILE] = every + [VENDOR_IMPORT]
-    files[WEB_TEST_FILE] = every + [WEB_PKG, VENDOR_IMPORT]
+            files[f"/internal/{m}{sub}/{name}.go"] = [p for p in every if p != pkg] + [WEB_PKG, SCHEMA_PKG, VENDOR_IMPORT]
+            files[f"/internal/{m}{sub}/{name}_ext_test.go"] = every + [WEB_PKG, SCHEMA_PKG, VENDOR_IMPORT]
+    files["/cmd/gumption/main.go"] = every + [WEB_PKG, SCHEMA_PKG, VENDOR_IMPORT]
+    for file, test_file, pkg in LEAF_PKGS:
+        others = [p for _, _, p in LEAF_PKGS if p != pkg]
+        files[file] = every + others + [VENDOR_IMPORT]
+        files[test_file] = every + others + [pkg, VENDOR_IMPORT]
     # Lint rules (tools/) may import only the ruleguard DSL.
     files[TOOLS_FILE] = [port_pkg(rules.modules[0]), impl_pkg(rules.modules[-1]), VENDOR_IMPORT]
     return files
@@ -164,8 +177,9 @@ def expected_violations(rules: Rules) -> set[tuple[str, str]]:
     for path, imports in matrix_imports(rules).items():
         if path.startswith("/cmd/"):
             continue
-        if path in (WEB_FILE, WEB_TEST_FILE):
-            out |= {(path, imp) for imp in imports if imp != WEB_PKG}
+        leaf = next((pkg for file, test_file, pkg in LEAF_PKGS if path in (file, test_file)), None)
+        if leaf:
+            out |= {(path, imp) for imp in imports if imp != leaf}
             continue
         if path == TOOLS_FILE:
             out |= {(path, imp) for imp in imports}
@@ -209,7 +223,7 @@ def config_problems(config: str) -> list[str]:
 
 
 UNMAPPED = ("/internal/newmodule/x.go", "/plugins/notifier/example/x.go", "/cmd/other/main.go",
-            "/web/zzsub/x.go")
+            "/web/zzsub/x.go", "/schema/zzsub/x.go")
 
 
 def go_source(path: str, imports: list[str]) -> str:

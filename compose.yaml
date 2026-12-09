@@ -1,0 +1,52 @@
+# Development dependencies: PostgreSQL (metadata) and ClickHouse (events).
+#
+#   docker compose up -d --wait   # start both, wait until healthy
+#   just migrate                  # apply schema/ migrations
+#   docker compose down -v        # stop and delete the data
+#
+# The credentials are for local development only. `gumption migrate` and
+# the integration tests default to these DSNs (docs/dev/databases.md).
+name: gumption
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: gumption
+      POSTGRES_PASSWORD: gumption
+      POSTGRES_DB: gumption
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gumption -d gumption"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: gumption
+      CLICKHOUSE_PASSWORD: gumption
+      CLICKHOUSE_DB: gumption
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1:8123:8123"
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      # Low-memory server settings, also used by the integration tests.
+      - ./deploy/clickhouse/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+      - ./deploy/clickhouse/low-memory-users.xml:/etc/clickhouse-server/users.d/low-memory-users.xml:ro
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  postgres-data:
+  clickhouse-data:

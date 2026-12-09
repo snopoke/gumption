@@ -4,7 +4,7 @@ Self-hosted observability for background task queues: Celery first, any queue
 through an SDK. One Go binary, PostgreSQL + ClickHouse, and a React UI built
 only on the public API. Design: [`docs/design.md`](docs/design.md).
 
-**Status:** pre-alpha. `gumption serve` answers the health probes and serves a skeleton web UI; see `feature_list.json` for the plan.
+**Status:** pre-alpha. `gumption serve` answers the health probes and serves a skeleton web UI, and `gumption migrate` applies the (still empty) database schema; see `feature_list.json` for the plan.
 
 ## How this repository is run
 
@@ -17,7 +17,7 @@ contracts, and answer the questions in [`DECISIONS.md`](DECISIONS.md).
 
 ## Development
 
-The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint) is pinned in
+The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint, sqlc) is pinned in
 [`mise.toml`](mise.toml). Install [mise](https://mise.jdx.dev), then:
 
 ```bash
@@ -26,7 +26,10 @@ just check                    # every verification step (CI runs the same)
 just run version              # go run ./cmd/gumption version
 just run serve                # serve the API and web UI on :8080 (--listen ADDR to change)
 just run sim --duration=5s    # synthetic task events as NDJSON (docs/sim.md)
-just gen                      # regenerate code from api/openapi.yaml; commit it
+just gen                      # regenerate code from api/openapi.yaml and SQL queries; commit it
+just db-up                    # start PostgreSQL and ClickHouse (compose.yaml)
+just migrate                  # apply the migrations in schema/
+just test-integration         # tests against real databases (testcontainers; needs Docker)
 just web-build                # build the web UI into web/dist (embedded by go build)
 just e2e                      # Playwright smoke test against the real binary
 just --list                   # all recipes
@@ -39,6 +42,15 @@ into `web/src/api/gen/`; `just check` runs `just gen-check`, which regenerates
 on a temporary copy and fails if the committed code differs, or if a Go file
 outside the generated directories claims the `Code generated ... DO NOT EDIT.`
 header (lint skips such files).
+
+### Databases
+
+PostgreSQL and ClickHouse for development run from
+[`compose.yaml`](compose.yaml) (ClickHouse with the low-memory configuration in
+`deploy/clickhouse/`). Migrations are goose SQL files in `schema/postgres/` and
+`schema/clickhouse/`, embedded in the binary and applied by
+`gumption migrate` behind a PostgreSQL advisory lock. PostgreSQL queries are
+generated with sqlc. Details: [`docs/dev/databases.md`](docs/dev/databases.md).
 
 ### Web UI
 

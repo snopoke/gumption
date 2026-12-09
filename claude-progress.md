@@ -11,38 +11,14 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Features passing: 10 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30).
+- Databases (m0-008, merged in PR #31): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker, not in `just check` or CI until m0-009). In a cloud sandbox, start Docker with `dockerd &` first.
+- Features passing: 11 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31).
 - Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check` until CI installs a browser (m0-009).
-- PR #29 (gen-check `claims:` for hand-written files with the generated header) is merged.
-- PR #31 (`sk/awesome-euler-8y3ob9`, m0-008: dev databases, goose migrations, sqlc, testcontainers) is `passing` on its branch after reviewer Accept and waits for the owner (it touches CODEOWNERS paths: `.go-arch-lint.yml`, `schema/`, `docs/adr/`). Its progress entry is Session 016; m0-009 needs it merged.
-- `gumption sim` (m0-011, PR on `sk/awesome-euler-jxk22g`): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
+- `gumption sim` (m0-011, PR #32 on `sk/awesome-euler-jxk22g`): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
 - Open human decisions: none.
 - Current blocker: none.
 
 ## Session Log
-
-### Session 012
-
-- Date: 2026-12-08
-- Goal: m0-005 "Run merge rules with property-based tests".
-- Completed (PR #27, branch `sk/dreamy-knuth-w9f6m8`):
-  - `internal/domain/run.go`: `Run`, `RunKey`, `RunState` (`stale` and `lost` derived), `RunStateOf`, `RunFromEvent`, `Merge`, `MergeEvents`. `run_compare.go`: total orders used to break ties.
-  - `run_property_test.go` (testing/quick, seed 20261208, 2000 cases each): commutativity, associativity, idempotence, zero-run identity, order and duplicate independence, parts equal the whole, and an oracle for every field. `run_test.go`: scenarios, derived states, key mismatch, a reused event ID differing in any one field.
-  - `docs/concepts/runs-and-merge-rules.md` (new), `internal/domain/AGENTS.md`, `port.go`, `docs/protocol/event-v1.md`.
-- Agent decisions (all in the concept page):
-  - Lifecycle ranks: enqueued 1, started and heartbeat 2, the five terminal types 3. Terminal types share one rank, so the later terminal event wins (design: "ties broken by timestamp"); then the greater event ID.
-  - A heartbeat sets state `started` but not `started_at`; it sets `last_heartbeat_at` (needed for stale detection).
-  - `duration_ms` and `error` come from the event that set the state. `task_name`, `queue`, `env` and `tags` come from the earliest event that carries them, `worker_id` from the latest.
-  - Tags come from one event, not a union of all events' tags. This keeps the 32-key limit and a simple ClickHouse `argMin`. It replaces the earlier protocol-doc wording "the per-run limit across a run's events is applied when events merge". Consequence: tags a worker adds after enqueue are dropped if the enqueue event had tags. Revisit if the pilot needs worker-added tags (a per-key union with a cap is also a valid merge).
-  - Times are normalised to UTC and event IDs lower-cased, so the same instant or ID in another spelling merges as one.
-  - Every field is a min or max over a total order: values that tie on (ts, event_id) are ordered by value, so a reused event ID with different content is still deterministic. An event ID reused with a different ts counts as two events.
-  - Property tests use stdlib `testing/quick` with math/rand (domain may import no third-party module, tests included); two `//nolint:gosec` for G404 with reasons.
-- Verification run: see m0-005 `evidence`. Mutation check: about 30 mutations of `run.go`/`run_compare.go` (rules, directions, tie-breaks, UTC, case, normalisation), each caught by a failing test once round-1 fixes were in.
-- Review: round 1 **Revise**. Three error tie-breaks (Message, Lineno, InApp) survived mutation; `sameKeyRuns` picked a key in map order; AGENTS.md wrongly said a union breaks idempotence; the tag-rule change was not recorded. All fixed: `TestMergeOrdersReusedIDsByContent` flips one field at a time (also caught the tags tie-breaks), `sameKeyRuns` checks every shared key in sorted order.
-  Round 2: **Accept** (all 2s); 36 reviewer mutations, all caught except three that only reverse which value wins a tie. Its optional nit is fixed: `TestMergeTieGoesToGreaterValue` pins the direction (catches those three).
-- Lesson for agents: a mutation harness must report build failures; grepping only `--- FAIL` makes a non-compiling mutant look like a survivor.
-- Known risk or unresolved issue: the eventstore (ClickHouse `task_runs`) must implement the same tie-breaks; `argMax` by a tuple ending in event_id is not enough for a reused event ID with different content. Its feature should test agreement with `domain.MergeEvents`.
-- Next best step: PR #27 merged by the builder (if not, merge it: agent-owned, Accept recorded). Then the next ready feature in `feature_list.json`.
 
 ### Session 013
 
@@ -104,12 +80,38 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Not ported, because main already covers them: #29's contract-test cases (main validates the spec with kin-openapi and checks permissions, the prefix, problem responses and default security) and `nosniff` (main's `internal/api/server/problem.go`).
 - Verification run: `./init.sh` exit 0 on the merged tree. Canary: a hand-written `cmd/gumption/sneaky.go` with the header made `just gen-check` fail with `claims: cmd/gumption/sneaky.go ...`; removed.
 - Lesson for agents: two builder sessions took the same feature (m0-006) at the same time. Before starting, check open PRs and branches for the feature as well as `feature_list.json` on `main`; an `owner` set only on an unmerged branch is invisible to a session started from `main`.
-- Next best step: reviewer verdict on #29, then the builder merges it (agent-owned paths). Then m0-008.
+- Review round 3 (73df3c2) was **Revise**: a header after a leading `/* ... */` escaped, because `check_nolint.is_generated` stops at block comments while `go/ast.IsGenerated` and golangci-lint do not. The owner merged #29 at 73df3c2 before the fix was pushed, so the fix went in a follow-up PR: gen_check's own looser `claims_generated` (any "Code generated ... DO NOT EDIT" line before `package` counts), and tests for block comments, CRLF, same-prefix directories and non-Go files.
+- Next best step: m0-008 (Session 016).
+
+### Session 016
+
+- Date: 2026-12-09
+- Goal: m0-008 "Dev dependencies, migrations framework, and integration test harness" (scheduled builder; no open PRs at start, so no overlap).
+- Completed (PR #31, branch `sk/awesome-euler-8y3ob9`):
+  - `compose.yaml` (PostgreSQL 18-alpine, ClickHouse 25.8, ports on 127.0.0.1, dev-only credentials) and `deploy/clickhouse/low-memory{,-users}.xml`.
+  - `schema/postgres/00001_init.sql`, `schema/clickhouse/00001_init.sql` (no-op; goose creates `goose_db_version`); `schema/embed.go` (package `schema`, only `cmd` imports it: ADR 0003 proposed, `.go-arch-lint.yml` component, arch canaries extended).
+  - `internal/metastore/postgres`: `Open`, `Migrate` (session advisory lock `MigrationLockKey` = first 8 bytes of sha256("gumption:migrate"), goose Provider, steps run under the lock), sqlc output `sqlcgen/`. `internal/eventstore/clickhouse`: `Open`, `Migrate`.
+  - `gumption migrate` (cmd/gumption/migrate.go), `just db-up|db-down|migrate|test-integration`, sqlc pinned in `mise.toml`, `just gen`/`gen-check` cover sqlc.
+  - Integration tests (tag `integration`): `pgtest`/`chtest` helpers read the image from `compose.yaml`; lock tests use a gate advisory lock so overlap is deterministic.
+  - Docs: `docs/dev/databases.md`, module `AGENTS.md`, README, `docs/evidence/m0-008/verification.md`.
+- Agent decisions:
+  - pgx v5 (pool) for PostgreSQL; goose gets a `database/sql` wrapper (`stdlib.OpenDBFromPool`). sqlc emits pgx/v5 code.
+  - One PostgreSQL lock covers both stores: ClickHouse has none, so `postgres.Migrate` takes steps and cmd passes the ClickHouse migrations as one.
+  - Own lock instead of goose's `lock.NewPostgresSessionLocker`: the lock has to span the ClickHouse step too, and the tests need the key.
+  - DSNs come from flags, then `$GUMPTION_POSTGRES_DSN`/`$GUMPTION_CLICKHOUSE_DSN`, then the compose defaults, resolved after parsing so `-h` never prints a password from the environment. The configuration file (m1-001) replaces the variables.
+  - Migrations at `serve` startup are deferred to the first feature that gives `serve` a database.
+  - The first sqlc query is `ServerVersionNum` (no tables exist yet).
+  - The compose file sets no `nofile` ulimit (the sandbox cannot raise it; ClickHouse only warns).
+- Verification run: see m0-008 `evidence` and `docs/evidence/m0-008/verification.md`. Mutations: a no-op lock fails 4 lock tests; editing sqlc output or a query without `just gen` fails `just gen-check`.
+- Lesson for agents: the first concurrency test raced two goroutines and the control (no lock) passed only sometimes. Make overlap deterministic: hold a gate lock inside the migration and wait for `pg_stat_activity` to show the waiters. Give each migrator its own pool, or they starve each other.
+- Known risk or unresolved issue: `just test-integration` needs Docker and is not in CI yet (m0-009). Integration-test containers take about 10 s per package.
+- Review: round 1 **Accept** (all 2s, fresh subagent). Optional findings left as follow-ups in the m0-008 `notes`: no test asserts that cmd runs the ClickHouse step inside the lock; duplicated compose-image regex; the cancel test's deadline also covers `pool.Acquire`.
+- Next best step: the owner merges PR #31 (human-owned paths). Then m0-009 (CI, which must run `just test-integration` and `just e2e`).
 
 ### Session 017
 
 - Date: 2026-12-09
-- Goal: m0-011, `gumption sim` synthetic workload generator (scheduled builder run). Session 016 is PR #31's (m0-008), still open on its branch, so this entry skips that number.
+- Goal: m0-011, `gumption sim` synthetic workload generator (scheduled builder run). Session 016 (m0-008, PR #31) ran in parallel and merged first.
 - Overlap guard: the only open PR, #31, is non-draft and touches CODEOWNERS paths, so it waits on the owner and does not block. m0-008 and m0-009 are therefore not ready on `main`; m0-011 (depends on m0-005) was the lowest ready feature.
 - Completed (branch `sk/awesome-euler-jxk22g`):
   - `cmd/gumption/sim/`: `Profile` (JSON, unknown fields rejected, every value checked against the protocol limits so a loaded profile only yields valid events), `DefaultProfile` (6 task types, 3 queues, 5 Zipf-weighted tenants), `Generator` (Poisson arrivals, log-normal wait and run time from median + p95, failures with a two-frame stack, retries with exponential backoff, revocations while queued, rejections, heartbeats, slow outliers; a min-heap emits events in timestamp order), `MarshalEvent`, `Stream` with optional real-time pacing, `WriterSink` and `HTTPSink` (gzip NDJSON, ≤ 1,000 events and ≤ 1 MB uncompressed per POST, Bearer key).
@@ -124,5 +126,5 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 2 (fresh subagent): **Revise** (Correctness 1, others 2). Fixed: on interrupt `Stream` stops between events and flushes the sink with a fresh 5 s timeout (`context.WithoutCancel`), so files end on a complete line and the pending HTTP batch is sent; the reported count is of delivered events (`HTTPSink.Pending` is subtracted). Heartbeats are queued one at a time per attempt (the next is pushed when the previous is popped), so a week-long task with 1 s heartbeats no longer puts 604,800 events per attempt in memory. Tests: `TestStreamInterruptedLeavesCompleteLines`, `TestStreamInterruptedSendsThePendingBatch`, `TestStreamCountsOnlyDeliveredEvents`, `TestHeartbeatsAreQueuedLazily`.
 - Review round 3 (fresh subagent): **Revise** (Correctness 1, others 2): every attempt of a run was still simulated when the run was enqueued, so a profile with 100 retries used ~1 KB per event of the whole window (OOM at `--rate=1000`). Fixed: a `retried` event carries the next attempt, which `Next` simulates when it pops it; `TestRetriesAreQueuedLazily`. Measured peak RSS: that profile at `--rate=1000 --duration=1m` (18.1M events) ~240 MB; default profile at `--rate=1000000 --duration=5s` ~2.1 GB; documented in `docs/sim.md`. Also a second Ctrl-C now kills the process during the final flush (`context.AfterFunc(ctx, stop)`), and the docs note that `--realtime` runs until the last run ends.
 - Lesson for agents: a cancellation test that cancels before the first event proves nothing about what a mid-run interrupt leaves behind; cancel mid-stream and check the output.
-- Known risk: PR #31 also edits `cmd/gumption/main.go` (usage text and `run`), `claude-progress.md` and `docs/progress/2026-12.md`; whichever merges second resolves small conflicts there.
+- Merged `main` after PR #31 (m0-008) and #33 landed: conflicts in `cmd/gumption/main.go` (both `migrate` and `sim` subcommands kept), README, `claude-progress.md` and `session-handoff.md`.
 - Next best step: see `session-handoff.md`.
