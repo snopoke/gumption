@@ -334,8 +334,16 @@
         "`just test-integration` starts testcontainers and runs one Postgres and one ClickHouse round-trip test.",
         "Migrations are applied behind a Postgres advisory lock (test with two concurrent migrators)."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/31; details in docs/evidence/m0-008/verification.md",
+        "compose: `just db-up` healthy (postgres 36 MiB, clickhouse 93 MiB / 1 GiB); low-memory settings and no system log tables checked in system.server_settings and by TestServerUsesLowMemoryConfig",
+        "`go run ./cmd/gumption migrate` on fresh compose DBs: 00001_init.sql applied to both stores; rerun: 0 applied; TestMigrateCommand (cmd, integration)",
+        "sqlc in `just gen`; `just gen-check` covers internal/metastore/postgres/sqlcgen; editing sqlcgen/db.go or queries/server.sql without regenerating fails gen-check (stale)",
+        "`just test-integration` ok: postgres TestMigrateRoundTrip (pgx + sqlc), clickhouse TestMigrateRoundTrip, TestMigrateAppliesNewMigrations",
+        "Advisory lock: TestMigrateConcurrentMigrators + control TestConcurrentMigratorsWithoutLockConflict, TestMigrateWaitsForLock, TestMigrateStepsRunUnderLock, TestMigrateCancelWhileWaiting (-count=3 green; no-op lock mutation fails 4); two real `gumption migrate` processes: one applied, one 0",
+        "`just check` exit 0 (lint/arch include the 7 integration-tagged files; arch canaries 2113 forbidden imports)"
+      ],
+      "notes": "Migrations at `serve` startup are not wired yet (serve has no database); the first feature that gives serve a database runs postgres.Migrate there. `just test-integration` needs Docker; m0-009 adds it to CI. ADR 0003 (schema package imported only by cmd) is proposed in this PR."
     },
     {
       "id": "m0-009",
