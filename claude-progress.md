@@ -11,40 +11,15 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Databases (m0-008, merged in PR #31): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker; not in `just check`, run by CI's `integration` job once PR #35 merges). In a cloud sandbox, start Docker with `dockerd &` first.
-- Features passing: 13 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32; m0-009 passing on PR #35, waiting on the owner's merge).
-- Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check`; CI's `e2e` job runs it once PR #35 merges.
+- Databases (m0-008, merged in PR #31): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker; not in `just check`, run by CI's `integration` job). In a cloud sandbox, start Docker with `dockerd &` first.
+- Features passing: 13 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011, m0-009 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32, #35). m0-010 in progress on PR #38.
+- Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check`; CI's `e2e` job runs it.
 - `gumption sim` (m0-011, PR #32): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
+- Contract checks (m0-010, PR #38): `just contracts [base]` = `api-breaking` (oasdiff, pinned in `mise.toml`) + `docs-drift`, against `$BASE_SHA` or the merge base with `origin/main`; CI job `contracts`. `just contract-canaries` is in `just check`. Docs: `docs/dev/ci.md` → Contract checks.
 - Open human decisions: none.
 - Current blocker: none.
 
 ## Session Log
-
-### Session 014
-
-- Date: 2026-12-09
-- Goal: m0-007 "Web app skeleton on the generated API client". Startup: PR #28 had merged and D-011's issue #22 was already closed; no open decisions.
-- Completed (branch `claude/m0-007-1796804411`):
-  - `web/`: Vite 8, React 19.3, TypeScript 5.9 (strict, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), TanStack Router (code-based routes) + Query, Tailwind v4, shadcn/ui (Button, Badge, Card) in `src/components/ui/`. Features: `health` (server status badge polling `/healthz`), `overview` (empty-state landing page), `not-found`; composed in `src/app/router.tsx`.
-  - Client: `just gen` also runs openapi-typescript into `web/src/api/gen/schema.gen.ts`; `src/api/` wraps openapi-fetch (`createApiClient`, `ApiProvider`, `useApi`). `scripts/gen_check.py` covers `web/src/api/gen` and links `web/node_modules` into its copy (2 new tests).
-  - Guardrails: `web/eslint.config.js` (typescript-eslint strictTypeChecked, explicit `no-explicit-any` and `no-non-null-assertion`, network globals banned outside `src/api`, `noInlineConfig`); `web/.dependency-cruiser.cjs` (no cross-feature imports, HTTP clients and `src/api/gen` only in `src/api`, shared code feature-free, no cycles, no devDependencies in app code); `web/scripts/lint-canaries.mjs` (19 cases plus a control).
-  - Go: package `web` (`web/embed.go`) embeds `web/dist` and serves it (hashed assets immutable, content ETags, SPA fallback for extension-less paths, 404 for missing files, 503 when the binary was built without the SPA, CSP and other security headers). `gumption serve` routes `/api/`, `/ingest/`, `/healthz`, `/readyz` to the API and everything else to the UI (`routes`, `TestRoutesSplitAPIFromUI`).
-  - Smoke: `web/e2e/smoke.spec.ts` via `just e2e` (6 tests, light and dark, fails on any console error, CSP included); screenshots in `docs/evidence/m0-007/`.
-  - Recipes: `web-deps` (stamped npm ci), `web-check`, `web-typecheck`, `web-lint`, `web-lint-canaries`, `web-test`, `web-build`, `e2e`. `init.sh` uses `just web-deps`.
-- Agent decisions:
-  - `web/dist/.gitkeep` is committed (`.gitignore` keeps only it) so `go build` works from a clean checkout; a Vite plugin restores it after each build.
-  - npm packages can ship Go files (flatted does), which broke `go list ./...` and go-arch-lint. `go.mod` gets `ignore ./web/node_modules`; `scripts/arch.py` checks a copy without `node_modules` when one holds Go files. A component for `web/node_modules/**` was tried and rejected: go-arch-lint fails when a component's directory is missing (a clean checkout). `ignore` does not stop imports, so an arch canary proves that a project file importing npm Go code still fails `just arch`.
-  - `.go-arch-lint.yml` gets component `web` (root package only, stdlib only; only `cmd` may import it); the arch canary matrix covers it (1975 forbidden imports, was 1841).
-  - TypeScript 5.9, not 6/7: typescript-eslint supports `<6.1` and openapi-typescript `^5`. ESLint 10.16 (10.0 pulled a vulnerable minimatch; `npm audit` clean).
-  - "Calling fetch directly" is enforced by ESLint (globals and `window.`/`globalThis.`/`self.` properties), since dependency-cruiser sees imports, not calls; dependency-cruiser bans HTTP client packages outside `src/api`.
-  - `.github/CODEOWNERS` adds `web/eslint.config.*` and `web/tsconfig*.json`: `docs/harness/ownership.md` already lists lint configs as human-owned.
-  - The Playwright smoke test is `just e2e`, not part of `just check`: CI has no browser yet, and adding one is a CI change (m0-009).
-- Verification run: see m0-007 `evidence`. `just check` exit 0 (66 s); clean-clone `./init.sh` exit 0 with a clean tree after; `go build ./...` and `go test ./web/ ./cmd/gumption/` pass in a clean clone with no `node_modules` and no SPA build.
-- Canaries run and reverted: a hand edit of `schema.gen.ts` (stale), a spec summary change without `just gen` (both generated files stale), a deleted `schema.gen.ts` (missing); turning off `no-non-null-assertion` and weakening `no-cross-feature` each fail `web-lint-canaries`.
-- Known risk or unresolved issue: the Playwright smoke test runs only where Chromium is installed, until m0-009 adds it to CI. The JS bundle is one 376 kB chunk (120 kB gzip); route-level code splitting comes with the first heavy screen.
-- Review: round 1 **Revise** (Verification 1: the two dark screenshots predated the `dark:invert` logo fix; Maintainability 1: no canary guarded the tsconfig strictness flags although `web/AGENTS.md` said so; Handoff 1: "run `just e2e` in CI" was not on m0-009). Fixed: screenshots re-taken; 4 `tsc` canaries (removing `noUncheckedIndexedAccess` or `exactOptionalPropertyTypes` fails one; removing `strict` fails the control); m0-009 and m0-012 notes. Optional ones taken: full CSP asserted, `navigator.sendBeacon` banned, alias limit documented, inline-disable canary renamed.
-- Review round 2: **Accept** (all 2s) on 1ab0325; the reviewer re-ran the mutations (each flag, sendBeacon, CSP) and matched all four screenshots byte for byte. Its wrap nit in `web/AGENTS.md` fixed.
-- Next best step: the owner reviews and merges PR #30. Next ready feature: m0-008. m0-009 (CI) needs #30 merged and must add `just e2e` to CI (its notes).
 
 ### Session 015
 
@@ -129,4 +104,23 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 3 (fresh subagent): **Accept**, all rows 2, on b2ec18f; CI run 48379545983 green. Its optional notes: a narrow path allowlist in `.gitleaks.toml` would pass the canary (acceptable, the file is human-owned); pushes to `main` check floors only.
 - Lesson for agents: after reverting a mutation of a Python script, delete `scripts/__pycache__`. A revert with the same size and mtime second leaves a stale .pyc that Python keeps loading (it broke `just harness` here until removed).
 - Sandbox note: Docker Hub rate-limited image pulls (429); pulling `mirror.gcr.io/library/postgres:18-alpine` and `mirror.gcr.io/clickhouse/clickhouse-server:25.8` and tagging them works.
+- Next best step: see `session-handoff.md`.
+
+### Session 019
+
+- Date: 2026-12-10
+- Goal: m0-010 "Breaking-change and docs-drift checks" (scheduled builder run). Overlap guard: no open PRs; PR #35 (m0-009) had merged.
+- Completed (branch `sk/awesome-euler-al39vb`, PR #38):
+  - `scripts/api_breaking.py`: oasdiff 1.42.0 (`mise.toml`) `breaking --fail-on ERR --match-path '^/(api|ingest)/v[0-9]+(/|$)' --allow-external-refs=false`, base spec from `git show <base>:api/openapi.yaml`.
+  - `scripts/docs_drift.py`: `RULES` table (API → `docs/api/`, event schema → `docs/protocol/event-vN.md`, plugin `config*.go` → `docs/plugins/<port>/<name>.md`, `internal/platform/config*` → `docs/configuration.md`).
+  - `scripts/contract_base.py` (base resolution), `scripts/contract_canaries.py` (17 cases, in `just check`), `scripts/test_contract_checks.py` (28 tests).
+  - CI job `contracts` (required via `verify`), recipes `contracts`, `api-breaking`, `docs-drift`, `contract-canaries`. Docs: `docs/dev/ci.md`, `docs/api/conventions.md` → Compatibility, README, `internal/platform/AGENTS.md`, `docs/evidence/m0-010/verification.md`.
+- Agent decisions:
+  - Covered prefixes: `/ingest/vN` as well as `/api/vN`. SDKs call ingest, so breaking it is as bad as breaking the API. The root probes are not versioned and not covered.
+  - oasdiff reads `.oasdiff.*` from its working directory and `$OASDIFF_CONFIG`; a `match-path` there silenced it in a test. The script runs it in an empty temp dir with `OASDIFF*` unset.
+  - oasdiff's defaults are kept: `x-stability-level: draft|alpha` endpoints may break, and endpoints deprecated at the base may be removed (not before `x-sunset`). Both need an owner-reviewed spec edit. A minimum deprecation period belongs with the first release.
+  - Docs drift is path-based. The pairing is fixed by convention: plugin config structs in `config.go`/`config_*.go`; the config struct in `internal/platform/config*.go` or `internal/platform/config/` (recorded in `internal/platform/AGENTS.md` for m1-001).
+  - Both checks need the base commit, so they run in their own CI job (`fetch-depth: 0`); `just check` runs only their canaries. An unresolvable base exits 2 and never passes silently.
+  - No red canary PRs. This session may push only to its own branch, and the spec has no versioned endpoint yet for a real PR to break. Manual canaries ran in a temp worktree instead (`docs/evidence/m0-010/verification.md`).
+- Bug caught by the tests: `drift()` bound `RULES` as a default argument at definition time, so patching the rules had no effect. Fixed to read `RULES` at call time.
 - Next best step: see `session-handoff.md`.
