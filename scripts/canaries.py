@@ -204,7 +204,7 @@ CANARIES = (
            write("internal/domain/zz_canary.go", go_file("domain", go_long_func(81)))),
     Canary("gofmt", "2 types and lint", "check", "fmt-check", r"gofmt needed",
            write("internal/domain/zz_canary.go", "package domain\n\nfunc  zzCanary() {}\n")),
-    Canary("go-import-rule", "1 boundaries", "check", "arch", r"internal/query",
+    Canary("go-import-rule", "1 boundaries", "check", "arch", r"shouldn't depend on \S*/internal/metastore",
            write("internal/query/zz_canary.go",
                  "package query\n\nimport _ \"" + MODULE + "/internal/metastore\"\n")),
     Canary("generated-drift", "3 generated code", "check", "gen-check", r"stale: internal/api/gen/",
