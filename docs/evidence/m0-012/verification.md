@@ -74,3 +74,27 @@ verify all green.
 cmd/gumption 92.8%, internal/api 96.3%, internal/domain 98.5%,
 internal/eventstore 72.9%, internal/metastore 79.6%, schema 83.3%, web
 94.4%; total 93.0%.
+
+## Review round 2 fix: vacuous messages
+
+The round-2 reviewer found that the `secrets` message `/leaks found/` also
+matched gitleaks' clean output ("no leaks found"). The message is now
+`/leaks found: [1-9]/`, and every control fails if any canary's message of its
+gate already matches the clean output (`vacuous()`, tested in
+`scripts/test_canaries.py`). Re-run with every gate's control (the vacuity
+check covers all 17 messages) plus the changed and coverage canaries:
+
+Canary run on `aa1136cb9090` (2026-12-10 20:42 UTC).
+
+| Canary | Gate | Result | Detail | Seconds |
+| --- | --- | --- | --- | --- |
+| control: check | `just check` | ok | passes unmodified | 168 |
+| control: contracts | `just contracts <base>` | ok | passes unmodified | 0 |
+| control: coverage | `just test-integration && just coverage` | ok | passes unmodified | 16 |
+| control: coverage-base | `just test-integration && just coverage <base>` | ok | passes unmodified | 32 |
+| control: secrets | `just secrets` | ok | passes unmodified | 2 |
+| go-lint | `just check` | ok | `lint` failed with /errcheck/ | 34 |
+| docs-drift | `just contracts <base>` | ok | `docs-drift` failed with /api/openapi\.yaml \(API contract\) changed, but docs/api/\* did not/ | 1 |
+| coverage-floor | `just test-integration && just coverage` | ok | `coverage` failed with /internal/domain: [0-9.]+% is under its 90% floor/ | 17 |
+| coverage-drop | `just test-integration && just coverage <base>` | ok | `coverage` failed with /internal/api: [0-9.]+% dropped from [0-9.]+% at the base/ | 33 |
+| secrets | `just secrets` | ok | `secrets` failed with /leaks found: [1-9]/ | 1 |

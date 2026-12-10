@@ -161,6 +161,7 @@ Guardrails without an end-to-end canary, and where they are proven instead:
 | --- | --- |
 | 4: event-schema compatibility against recorded fixtures | `internal/domain/fixtures_test.go` and `internal/ingest/schema_agreement_test.go` run in `just test`; no canary breaks them. The SDK-version fixtures wait on the first released SDK. |
 | 5: integration and Playwright tests | CI's `integration` and `e2e` jobs; the m0-009 red PR showed a failing job blocks `verify`. |
+| 5: golden-file tests for generated ClickHouse queries, plugin conformance suites | Not built (no query builder or plugins yet). |
 | 7: performance gates | Not built (no benchmark suite yet). |
 | 8: govulncheck, npm audit | CI's `security` job; no canary (it would need a known-vulnerable dependency and the network). |
 

@@ -28,7 +28,9 @@ never modified). The canary changes files, commits them, and runs its gate:
 A canary passes when its gate exits non-zero, the failing recipe is the
 expected one (just's "Recipe `NAME` failed" line), and the output matches
 the expected message. Every gate also runs once on the unmodified clone (the
-control) and must pass, so a canary fails for its change, not for the tree.
+control) and must pass, so a canary fails for its change, not for the tree;
+and no canary's message may already match its gate's clean output, so a
+message proves the guardrail fired.
 
 Run by `just canaries` (not part of `just check`: it runs `just check` once
 per canary). `--only` selects canaries, `--list` lists them, `--report`
@@ -239,7 +241,7 @@ CANARIES = (
            write("internal/api/server/zz_canary.go",
                  "package server\n\n// ZzCanary is never tested.\nfunc ZzCanary(n int) int {\n"
                  "\tn++\n\tn *= 2\n\tn--\n\treturn n\n}\n")),
-    Canary("secrets", "8 security", "secrets", "secrets", r"leaks found", secret_file),
+    Canary("secrets", "8 security", "secrets", "secrets", r"leaks found: [1-9]", secret_file),
 )
 
 
@@ -334,6 +336,15 @@ def run_canary(canary: Canary, project: Path, tmp: Path) -> Result:
     return Result(canary.name, canary.gate, ok, detail, time.monotonic() - start, output)
 
 
+def vacuous(gate: str, output: str, canaries: tuple[Canary, ...] = CANARIES) -> list[str]:
+    """Canaries of gate whose message the clean gate's output already matches.
+
+    Such a message proves nothing: the gate prints it without the violation
+    (gitleaks prints "no leaks found" on a clean run, for example).
+    """
+    return [c.name for c in canaries if c.gate == gate and re.search(c.message, output)]
+
+
 def run_control(gate: str, project: Path, tmp: Path) -> Result:
     start = time.monotonic()
     repo = tmp / f"control-{gate}"
@@ -341,8 +352,14 @@ def run_control(gate: str, project: Path, tmp: Path) -> Result:
         base = clone(project, repo)
         result = run(GATES[gate].format(base=base), repo, check=False)
         output = result.stdout + result.stderr
-        ok = result.returncode == 0
-        detail = "passes unmodified" if ok else f"exited {result.returncode} on the unmodified clone"
+        empty = vacuous(gate, output)
+        ok = result.returncode == 0 and not empty
+        if result.returncode != 0:
+            detail = f"exited {result.returncode} on the unmodified clone"
+        elif empty:
+            detail = f"the clean output already matches the message of {', '.join(empty)}"
+        else:
+            detail = "passes unmodified"
     except CanaryError as err:
         ok, detail, output = False, f"setup failed: {err}", str(err)
     return Result(f"control: {gate}", gate, ok, detail, time.monotonic() - start, output)

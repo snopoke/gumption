@@ -16,7 +16,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check`; CI's `e2e` job runs it.
 - `gumption sim` (m0-011, PR #32): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
 - Contract checks (m0-010, PR #38): `just contracts [base]` = `api-breaking` (oasdiff, pinned in `mise.toml`) + `docs-drift`, against `$BASE_SHA` or the merge base with `origin/main`; CI job `contracts`. `just contract-canaries` is in `just check`. Docs: `docs/dev/ci.md` → Contract checks.
-- Guardrail canaries (m0-012, PR #39): `just canaries` proves each guardrail fails its real gate (17 canaries + 5 controls, ~22 min, needs Docker; not in `just check` or CI). Docs: `docs/dev/ci.md` -> Guardrail canaries.
+- Guardrail canaries (m0-012, PR #39): `just canaries` proves each guardrail fails its real gate (17 canaries + 5 controls, ~25 min, needs Docker; not in `just check` or CI). Docs: `docs/dev/ci.md` -> Guardrail canaries.
 - Open human decisions: D-012 (which guardrails `just check` runs, #40), D-013 (accept ADR 0002/0003, #41). Defaults keep current behaviour.
 - Current blocker: none.
 
@@ -111,7 +111,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - First real grades in `docs/harness/quality-document.md`; `docs/dev/ci.md` -> Guardrail canaries; `docs/evidence/m0-012/`.
 - Agent decisions:
   - Guardrails outside `just check` (contracts, coverage, secrets) are proven against the gate CI runs them in, not `just check` (today they are CI-only jobs; coverage needs Docker). The verification step says "asserts `just check` fails"; this is the substitution. Whether design.md or `just check` should change is D-012 (#40); the default keeps the split.
-  - `just canaries` is not in `just check` or CI (about 22 minutes, Docker). Run it after changing a gate's wiring and at each milestone gate.
+  - `just canaries` is not in `just check` or CI (about 25 minutes, Docker). Run it after changing a gate's wiring and at each milestone gate.
   - Canaries clone with `git clone --shared` (not a copy) so gitleaks sees the real history: `.gitleaksignore` pins findings by commit.
 - Verification run: `just canaries` 22/22 ok on 26f42e6 (`docs/evidence/m0-012/verification.md`); CI run 48632594049 green.
 - Lesson for agents: require the failing recipe *and* the message. The first run's Go function-size canary failed `lint` on `unused`, not `funlen` (funlen counts body lines only); only the message check caught it.

@@ -55,6 +55,15 @@ class JudgeTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("funlen", detail)
 
+    def test_clean_gitleaks_output_is_not_a_secrets_finding(self) -> None:
+        # gitleaks prints "no leaks found" on a clean run; a secrets recipe
+        # that failed for another reason must not pass the canary.
+        secrets = next(c for c in CANARIES if c.name == "secrets")
+        clean = "INF no leaks found\nerror: recipe `secrets` failed with exit code 1\n"
+        self.assertFalse(judge(secrets, 1, clean)[0])
+        leak = "WRN leaks found: 1\nerror: recipe `secrets` failed with exit code 1\n"
+        self.assertTrue(judge(secrets, 1, leak)[0])
+
     def test_recipe_name_is_not_a_prefix_match(self) -> None:
         out = "max-lines\nerror: recipe `web-lint-canaries` failed with exit code 1\n"
         self.assertFalse(judge(canary("web-lint", "max-lines"), 1, out)[0])
@@ -87,6 +96,16 @@ class CatalogueTest(unittest.TestCase):
         with redirect_stderr(io.StringIO()) as err:
             self.assertEqual(canaries.main(["--only", "no-such-canary"]), 2)
         self.assertIn("no-such-canary", err.getvalue())
+
+
+class VacuousTest(unittest.TestCase):
+    def test_message_in_clean_output_is_reported(self) -> None:
+        c = Canary("c", "8", "secrets", "secrets", r"leaks found", lambda root: None)
+        self.assertEqual(canaries.vacuous("secrets", "INF no leaks found\n", (c,)), ["c"])
+        self.assertEqual(canaries.vacuous("check", "INF no leaks found\n", (c,)), [])
+
+    def test_no_canary_message_matches_a_clean_secrets_run(self) -> None:
+        self.assertEqual(canaries.vacuous("secrets", "INF 12 commits scanned.\nINF no leaks found\n"), [])
 
 
 class CloneTest(unittest.TestCase):
