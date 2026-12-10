@@ -134,10 +134,15 @@ def go_long_file(lines: int) -> str:
     return head + consts
 
 
-def go_long_func(lines: int) -> str:
-    """A gofmt-clean function of exactly `lines` lines (signature to brace)."""
-    body = "".join("\tn++\n" for _ in range(lines - 4))
-    return "func zzCanaryLong() int {\n\tn := 0\n" + body + "\treturn n\n}\n"
+def go_long_func(body_lines: int) -> str:
+    """A gofmt-clean function whose body is `body_lines` long.
+
+    funlen counts the lines between the braces (scripts/lint_canaries.py
+    proves 80 pass and 81 fail).
+    """
+    body = "".join("\tn++\n" for _ in range(body_lines - 2))
+    return ("// ZzCanaryLong is a canary.\nfunc ZzCanaryLong() int {\n\tn := 0\n"
+            + body + "\treturn n\n}\n")
 
 
 def go_untested(statements: int) -> str:
