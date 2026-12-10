@@ -383,8 +383,8 @@
       "area": "api",
       "title": "Breaking-change and docs-drift checks",
       "user_visible_behavior": "CI blocks breaking API changes and PRs that change the API, a plugin schema, or a config key without touching the matching docs page.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-al39vb",
       "depends_on": [
         "m0-009"
       ],
