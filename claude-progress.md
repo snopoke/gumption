@@ -113,7 +113,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Completed (branch `sk/awesome-euler-al39vb`, PR #38):
   - `scripts/api_breaking.py`: oasdiff 1.42.0 (`mise.toml`) `breaking --fail-on ERR --match-path '^/(api|ingest)/v[0-9]+(/|$)' --allow-external-refs=false`, base spec from `git show <base>:api/openapi.yaml`.
   - `scripts/docs_drift.py`: `RULES` table (API → `docs/api/`, event schema → `docs/protocol/event-vN.md`, plugin `config*.go` → `docs/plugins/<port>/<name>.md`, `internal/platform/config*` → `docs/configuration.md`).
-  - `scripts/contract_base.py` (base resolution), `scripts/contract_canaries.py` (19 cases, in `just check`), `scripts/test_contract_checks.py` (28 tests).
+  - `scripts/contract_base.py` (base resolution), `scripts/contract_canaries.py` (21 cases, in `just check`), `scripts/test_contract_checks.py` (34 tests).
   - CI job `contracts` (required via `verify`), recipes `contracts`, `api-breaking`, `docs-drift`, `contract-canaries`. Docs: `docs/dev/ci.md`, `docs/api/conventions.md` → Compatibility, README, `internal/platform/AGENTS.md`, `docs/evidence/m0-010/verification.md`.
 - Agent decisions:
   - Covered prefixes: `/ingest/vN` as well as `/api/vN`. SDKs call ingest, so breaking it is as bad as breaking the API. The root probes are not versioned and not covered.
@@ -125,4 +125,5 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Bug caught by the tests: `drift()` bound `RULES` as a default argument at definition time, so patching the rules had no effect. Fixed to read `RULES` at call time.
 - Review round 1 (fresh subagent): **Revise** (Maintainability 1). `docs/dev/ci.md` claimed canary PRs that do not exist, and `docs_drift.py` pointed at a missing "Docs drift" section. Fixed. Optional ones taken: a second plugin port in the tests and canaries, the `servers` gap documented in `docs/api/conventions.md`, and `just contracts` runs both checks before failing. Left to the owner: adding the contract scripts to CODEOWNERS.
 - Review round 2: **Revise** (Handoff 1). The round-1 line above had been pasted into Sessions 017 and 018 by a replace-all, and the PR description gave stale counts. Fixed. Optional ones taken: the CI base is `HEAD^1` of the PR merge commit, the plugin config convention is in the port modules' AGENTS.md (notify, probes, ingest, eventstore), and the tracked-files note is in `docs/dev/ci.md`.
+- Review round 3: **Revise** (Correctness 1). Renaming `GUMPTION_INGEST_KEY` in `cmd/gumption/sim.go` passed docs drift because the existing env keys were not covered. Fixed with a content-based rule: when the set of `GUMPTION_*` literals in non-test Go code differs from the base, a changed Markdown line must name each added or removed key (tests and a canary). The "None yet." gotcha lines were also removed.
 - Next best step: see `session-handoff.md`.

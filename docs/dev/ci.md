@@ -72,6 +72,12 @@ A base that cannot be found fails the job; it never passes silently.
   | Event protocol | `schema/event.vN.json` | `docs/protocol/event-vN.md` |
   | Plugin configuration schema | `plugins/<port>/<name>/config.go`, `config_*.go` | `docs/plugins/<port>/<name>.md` |
   | Configuration keys | `internal/platform/config.go`, `config_*.go`, `internal/platform/config/**.go` | `docs/configuration.md` |
+  | Environment keys | a `GUMPTION_*` key added to or removed from non-test Go code (compared as the set of keys at the base and now) | a changed line of any Markdown page that names that key |
+
+  The environment-key rule covers keys read with `os.Getenv` before the
+  config struct exists (`GUMPTION_POSTGRES_DSN`, `GUMPTION_CLICKHOUSE_DSN`,
+  `GUMPTION_INGEST_KEY` today). A rename counts as one removal and one
+  addition; moving a key between files changes nothing.
 
   A plugin declares its configuration struct in `config.go` (or `config_*.go`)
   of its package, and the configuration struct lives in those
@@ -83,8 +89,8 @@ A base that cannot be found fails the job; it never passes silently.
 check`) proves both still fire: in throwaway git repositories it applies four
 breaking changes to the project's own spec (plus a synthetic versioned
 endpoint) and requires `api-breaking` to fail, with three controls that must
-pass, and changes one contract file per docs-drift rule without and then with
-its docs. `scripts/test_contract_checks.py` covers the base resolution, the
+pass, changes one contract file per docs-drift rule without and then with
+its docs, and renames an environment key without and then with a docs line. `scripts/test_contract_checks.py` covers the base resolution, the
 rules, and that a weakened oasdiff call or a dropped rule turns the canaries
 red.
 

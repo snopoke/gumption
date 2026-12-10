@@ -22,6 +22,12 @@ Where the contracts live (docs/dev/ci.md -> Contract checks has the same table):
   internal/platform/config_*.go or internal/platform/config/ ->
   docs/configuration.md.
 
+- environment configuration keys: a `GUMPTION_*` literal in non-test Go
+  code. When the set of these keys differs from the base (a key added,
+  removed or renamed), a changed line of some Markdown page must name each
+  added or removed key. This covers the keys that exist before the config
+  struct (m1-001), such as GUMPTION_POSTGRES_DSN, wherever they are read.
+
 Test files (*_test.go) are not contracts. A new contract location is added
 to RULES (with a test) by the feature that creates it.
 
@@ -105,14 +111,61 @@ def changed_files(project: Path, base: str) -> set[str]:
     return {p for p in result.stdout.split("\0") if p}
 
 
+# A configuration key read from the environment. Keys are named in full in
+# code (`os.Getenv("GUMPTION_POSTGRES_DSN")`), so the set of these literals in
+# non-test Go code is the set of environment keys the binary reads.
+ENV_KEY = re.compile(r"\bGUMPTION_[A-Z0-9_]*[A-Z0-9]\b")
+
+
+def env_keys_at(project: Path, base: str | None) -> set[str]:
+    """GUMPTION_* keys in tracked non-test Go files, at base or (None) in the working tree."""
+    tree = [base] if base else []
+    result = contract_base.git(
+        project, "grep", "-h", "-o", "-I", "-E", "GUMPTION_[A-Z0-9_]+", *tree,
+        "--", "*.go", ":(exclude)*_test.go",
+    )
+    if result.returncode not in (0, 1):  # 1 = no match
+        raise contract_base.BaseError(f"git grep failed: {result.stderr.strip()}")
+    keys = set()
+    for line in result.stdout.splitlines():
+        keys.update(ENV_KEY.findall(line))
+    return keys
+
+
+def docs_lines(project: Path, base: str) -> str:
+    """Added and removed lines of every changed Markdown file."""
+    result = contract_base.git(project, "diff", "-U0", "--no-renames", base, "--", "*.md")
+    if result.returncode != 0:
+        raise contract_base.BaseError(f"git diff against {base} failed: {result.stderr.strip()}")
+    return "\n".join(
+        line[1:] for line in result.stdout.splitlines()
+        if line[:1] in "+-" and not line.startswith(("+++ ", "--- "))
+    )
+
+
+def env_key_drift(before: set[str], after: set[str], docs: str) -> list[str]:
+    """One message per environment key added or removed without a docs line naming it."""
+    mentioned = set(ENV_KEY.findall(docs))
+    problems = []
+    for key in sorted(before ^ after):
+        if key not in mentioned:
+            how = "added to" if key in after else "removed from"
+            problems.append(
+                f"configuration key {key} was {how} the Go code, but no changed line of a "
+                "Markdown page names it"
+            )
+    return problems
+
+
 def check(project: Path, base_ref: str | None) -> int:
     try:
         base = contract_base.resolve(project, base_ref)
         changed = changed_files(project, base)
+        keys = (env_keys_at(project, base), env_keys_at(project, None), docs_lines(project, base))
     except contract_base.BaseError as err:
         print(f"docs-drift: {err}", file=sys.stderr)
         return 2
-    problems = drift(changed)
+    problems = drift(changed) + env_key_drift(*keys)
     if not problems:
         print(f"docs-drift: {len(changed)} changed files against {base[:12]}; every contract change has its docs.")
         return 0

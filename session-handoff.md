@@ -3,7 +3,7 @@
 ## Verified Now
 
 - What is currently working: m0-010 (breaking-change and docs-drift checks) is built on PR #38 (branch `sk/awesome-euler-al39vb`) and waits on the reviewer's verdict. m0-009 (CI) is merged (PR #35).
-- What verification actually ran: `just check` exit 0 (it now includes `just contract-canaries`, 19 cases); `scripts/test_contract_checks.py` (28 tests); `just contracts` against main exit 0; manual canaries in a temp worktree (breaking change exit 1, undocumented spec and config changes exit 1, documented spec change exit 0); CI job `contracts` green. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
+- What verification actually ran: `just check` exit 0 (it now includes `just contract-canaries`, 21 cases); `scripts/test_contract_checks.py` (34 tests); `just contracts` against main exit 0; manual canaries in a temp worktree (breaking change exit 1, undocumented spec and config changes exit 1, documented spec change exit 0); CI job `contracts` green. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
 
 ## Changed This Session
 
@@ -16,6 +16,7 @@
 - Known defect: none.
 - No red canary PR was opened for the contract checks (this session may push only to its own branch). The in-repo canaries and the manual worktree canaries stand in for it.
 - Risk for the next session:
+  - Docs drift also checks `GUMPTION_*` env keys: adding, removing or renaming one in non-test Go code needs a changed Markdown line naming it. A key built from parts (`"GUMPTION_" + name`) is invisible to it; m1-001 should keep keys derived from the config struct, which the path rule covers.
   - m1-001 must put the config struct in `internal/platform/config.go`, `config_*.go` or `internal/platform/config/`, and write `docs/configuration.md`; plugins put their config struct in `config.go`/`config_*.go`. Anything else needs a `RULES` entry in `scripts/docs_drift.py` first.
   - The drift rules and canaries live in agent-owned `scripts/`. The owner may add `scripts/docs_drift.py`, `scripts/api_breaking.py` and `scripts/contract_canaries.py` to CODEOWNERS (along with `scripts/coverage.py`, `scripts/secrets_canary.py`, raised in session 018).
   - The canary branches `canary/m0-009-*` from session 018 are still on the remote; the owner can delete them.

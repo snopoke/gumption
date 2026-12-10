@@ -15,7 +15,8 @@ change, an additive change, a change to an unversioned path) must pass, so a
 canary fails for the right reason.
 
 Docs-drift canaries change one contract file of each rule in RULES, without
-and then with its docs page.
+and then with its docs page, and rename a GUMPTION_* environment key in Go
+code, without and then with a docs line naming the new key.
 
 Run by `just contract-canaries` (part of `just check`).
 """
@@ -189,13 +190,35 @@ def drift_canaries() -> list[str]:
     return failures
 
 
+ENV_GO = 'package main\n\nimport "os"\n\nvar key = os.Getenv("{key}")\n'
+
+
+def env_key_canaries() -> list[str]:
+    """An environment key renamed in Go code needs a docs line naming it."""
+    failures = []
+    for with_docs, want in ((False, 1), (True, 0)):
+        with tempfile.TemporaryDirectory(prefix="gumption-drift-canary-") as tmp:
+            repo = Repo(Path(tmp), {
+                "cmd/gumption/main.go": ENV_GO.format(key="GUMPTION_CANARY_DSN"),
+                "docs/canary.md": "Set `GUMPTION_CANARY_DSN`.\n",
+            })
+            repo.write("cmd/gumption/main.go", ENV_GO.format(key="GUMPTION_CANARY_URL"))
+            if with_docs:
+                repo.write("docs/canary.md", "Set `GUMPTION_CANARY_URL`.\n")
+            code, output = quietly(lambda: docs_drift.check(repo.root, "HEAD"))
+        if code != want:
+            label = "with" if with_docs else "without"
+            failures.append(f"docs-drift, environment key renamed {label} docs: exit {code}, want {want}\n{output}")
+    return failures
+
+
 def main(project: Path = ROOT) -> int:
-    failures = api_canaries(project) + drift_canaries()
+    failures = api_canaries(project) + drift_canaries() + env_key_canaries()
     for failure in failures:
         print(f"contract-canaries: {failure}", file=sys.stderr)
     if failures:
         return 1
-    total = len(API_CASES) + 2 * len(DRIFT_CASES)
+    total = len(API_CASES) + 2 * len(DRIFT_CASES) + 2
     print(f"contract-canaries: {total} cases behaved as expected (breaking changes and undocumented contract changes fail).")
     return 0
 

@@ -214,6 +214,44 @@ class DocsDrift(TempRepo):
         self.assertEqual(code, 1)
         self.assertIn("docs/plugins/notifier/slack.md", output)
 
+    GO = 'package main\n\nimport "os"\n\nvar dsn = os.Getenv("{key}")\n'
+
+    def test_renamed_env_key_without_docs_fails(self):
+        self.commit({"cmd/x/main.go": self.GO.format(key="GUMPTION_OLD_KEY"),
+                     "docs/x.md": "Set `GUMPTION_OLD_KEY`.\n"})
+        self.write("cmd/x/main.go", self.GO.format(key="GUMPTION_NEW_KEY"))
+        code, output = quiet(lambda: docs_drift.check(self.root, "HEAD"))
+        self.assertEqual(code, 1)
+        self.assertIn("GUMPTION_NEW_KEY was added", output)
+        self.assertIn("GUMPTION_OLD_KEY was removed", output)
+        self.write("docs/x.md", "Set `GUMPTION_NEW_KEY`.\n")
+        self.assertEqual(quiet(lambda: docs_drift.check(self.root, "HEAD"))[0], 0)
+
+    def test_unrelated_docs_change_does_not_cover_a_key(self):
+        self.commit({"cmd/x/main.go": "package main\n", "docs/x.md": "a\n"})
+        self.write("cmd/x/main.go", self.GO.format(key="GUMPTION_NEW_KEY"))
+        self.write("docs/x.md", "b\n")
+        self.assertEqual(quiet(lambda: docs_drift.check(self.root, "HEAD"))[0], 1)
+
+    def test_moving_an_env_key_needs_no_docs(self):
+        self.commit({"cmd/x/main.go": self.GO.format(key="GUMPTION_KEY")})
+        (self.root / "cmd/x/main.go").unlink()
+        self.write("cmd/y/load.go", self.GO.format(key="GUMPTION_KEY") + "// GUMPTION_KEY again\n")
+        self.git("add", "-A")
+        self.assertEqual(quiet(lambda: docs_drift.check(self.root, "HEAD"))[0], 0)
+
+    def test_env_keys_in_tests_and_non_go_files_are_ignored(self):
+        self.commit({"README.md": "x\n"})
+        self.write("cmd/x/main_test.go", self.GO.format(key="GUMPTION_TEST_ONLY"))
+        self.write("scripts/x.py", 'KEY = "GUMPTION_SCRIPT"\n')
+        self.git("add", "-A")
+        self.assertEqual(quiet(lambda: docs_drift.check(self.root, "HEAD"))[0], 0)
+
+    def test_env_key_drift_messages(self):
+        self.assertEqual(docs_drift.env_key_drift({"GUMPTION_A"}, {"GUMPTION_A"}, ""), [])
+        self.assertEqual(docs_drift.env_key_drift(set(), {"GUMPTION_A"}, "GUMPTION_A is new"), [])
+        self.assertEqual(len(docs_drift.env_key_drift(set(), {"GUMPTION_A"}, "GUMPTION_AB")), 1)
+
     def test_no_base_is_an_error_not_a_pass(self):
         self.commit({"a": "1"})
         self.assertEqual(quiet(lambda: docs_drift.check(self.root, None))[0], 2)
@@ -286,6 +324,12 @@ class Canaries(unittest.TestCase):
             code, output = quiet(contract_canaries.main)
         self.assertEqual(code, 1)
         self.assertIn("ingest endpoint removed", output)
+
+    def test_fail_when_env_keys_are_not_checked(self):
+        with mock.patch.object(docs_drift, "env_key_drift", lambda *_: []):
+            code, output = quiet(contract_canaries.main)
+        self.assertEqual(code, 1)
+        self.assertIn("environment key renamed", output)
 
     def test_fail_when_a_drift_rule_is_dropped(self):
         rules = tuple(r for r in docs_drift.RULES if r.name != "configuration keys")

@@ -27,16 +27,21 @@ Breaking-change and docs-drift checks. Run on branch `sk/awesome-euler-al39vb`
   - a new `internal/platform/config.go` without docs: `just docs-drift` exit 1,
     "internal/platform/config.go (configuration keys) changed, but
     docs/configuration.md did not".
+  - `GUMPTION_INGEST_KEY` renamed to `GUMPTION_SIM_KEY` in
+    `cmd/gumption/sim.go`, no docs: `docs_drift.py --base HEAD` exit 1 (both
+    keys named). This passed before review round 3 added the
+    environment-key rule.
 - Against main, this branch passes: it changes `docs/api/conventions.md`
   but not `api/openapi.yaml`.
 
 ## 3. Canaries
 
-`just contract-canaries` (in `just check`): "19 cases behaved as expected".
+`just contract-canaries` (in `just check`): "21 cases behaved as expected".
 API: versioned endpoint removed, ingest endpoint removed, optional parameter
 made required, response property removed (each must fail); no change, an
 optional parameter added, an unversioned path removed (each must pass).
-Drift: each of the six contract paths (two plugin ports) without its docs (fails) and with it
+Drift: a `GUMPTION_*` environment key renamed in Go code without (fails)
+and with (passes) a docs line naming it; each of the six contract paths (two plugin ports) without its docs (fails) and with it
 (passes). `Canaries` tests prove a weakened oasdiff call (no `--fail-on`, a
 path filter that misses versioned paths) or a dropped rule turns them red.
 
