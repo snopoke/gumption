@@ -9,6 +9,7 @@ anything CI does can be run locally the same way.
 | `check` | `./init.sh` → `just check` | any guardrail in `just check` fails (harness, gen-check, gofmt, build, vet, lint, arch, canaries, unit tests, web checks) |
 | `integration` | `just test-integration`, then `just coverage <base sha>` | an integration test fails (real PostgreSQL and ClickHouse via testcontainers), a module is under its coverage floor, or a module's coverage dropped against the PR's base |
 | `e2e` | `npx playwright install --with-deps chromium`, `just e2e` | the Playwright smoke test fails (light and dark, any console error). The screenshots are kept as the `e2e-screenshots` artifact |
+| `contracts` | `just contracts` with `BASE_SHA` = the PR's base (the first parent of the merge commit CI checks out; on a push to `main`, the previous tip) | oasdiff finds a breaking change on a versioned API path, or a contract changed without its docs page (below) |
 | `security` | `just security` | gitleaks finds a secret anywhere in the git history, govulncheck finds a vulnerability in Go code the binary calls, or `npm audit` reports a high or critical advisory in `web/`; or the secrets canary shows gitleaks no longer fails on a committed token |
 | `verify` | after all of the above | any of them did not succeed (failed, cancelled or skipped) |
 
@@ -44,6 +45,57 @@ The table goes to the job summary of the `integration` job. To fix a
 failure, add tests for the uncovered code; never lower a floor (it is a
 `docs/design.md` rule).
 
+## Contract checks
+
+`just contracts [base]` runs two checks against a base commit: the `--base`
+argument, else `$BASE_SHA`, else the merge base of `HEAD` and `origin/main`
+(`scripts/contract_base.py`). They need that commit in the clone
+(`fetch-depth: 0`), so they run in CI's `contracts` job, not in `just check`.
+A base that cannot be found fails the job; it never passes silently.
+
+- **Breaking API changes** (`just api-breaking`, `scripts/api_breaking.py`):
+  oasdiff (pinned in `mise.toml`) fails on a breaking change to a path under
+  `/api/vN/` or `/ingest/vN/` in `api/openapi.yaml`. oasdiff reads
+  `.oasdiff.*` files and `$OASDIFF_CONFIG`; the script runs it in an empty
+  temporary directory without that variable, so no file in the repo can
+  switch it off. What counts as breaking, and the two ways through it, are in
+  [`docs/api/conventions.md`](../api/conventions.md) → Compatibility.
+- **Docs drift** (`just docs-drift`, `scripts/docs_drift.py`), design
+  guardrail 10: a changed contract file needs a change (edit, add or delete)
+  to its docs in the same diff. The working tree is compared, so uncommitted
+  edits to tracked files count locally (a new file counts once it is `git
+  add`ed). `*_test.go` files are not contracts.
+
+  | Contract | Changed file | Docs that must change |
+  | --- | --- | --- |
+  | API | `api/openapi.yaml` | any page under `docs/api/` |
+  | Event protocol | `schema/event.vN.json` | `docs/protocol/event-vN.md` |
+  | Plugin configuration schema | `plugins/<port>/<name>/config.go`, `config_*.go` | `docs/plugins/<port>/<name>.md` |
+  | Configuration keys | `internal/platform/config.go`, `config_*.go`, `internal/platform/config/**.go` | `docs/configuration.md` |
+  | Environment keys | a `GUMPTION_*` key added to or removed from non-test Go code (compared as the set of keys at the base and now) | a changed line that names that key in `README.md` or a page under `docs/`, except the records (`docs/progress/`, `docs/evidence/`, `docs/decisions/`, `docs/adr/`, `docs/harness/`, `docs/features/`) |
+
+  The environment-key rule covers keys read with `os.Getenv` before the
+  config struct exists (`GUMPTION_POSTGRES_DSN`, `GUMPTION_CLICKHOUSE_DSN`,
+  `GUMPTION_INGEST_KEY` today). A rename counts as one removal and one
+  addition; moving a key between files changes nothing. Command-line flags
+  are not configuration keys (design: the YAML file plus `GUMPTION_*`
+  variables) and are not checked.
+
+  A plugin declares its configuration struct in `config.go` (or `config_*.go`)
+  of its package, and the configuration struct lives in those
+  `internal/platform` files, so the check sees every change to them. A
+  feature that puts a contract somewhere else adds a rule to `RULES`, with a
+  test.
+
+`just contract-canaries` (`scripts/contract_canaries.py`, part of `just
+check`) proves both still fire: in throwaway git repositories it applies four
+breaking changes to the project's own spec (plus a synthetic versioned
+endpoint) and requires `api-breaking` to fail, with three controls that must
+pass, changes one contract file per docs-drift rule without and then with
+its docs, and renames an environment key without and then with a docs line. `scripts/test_contract_checks.py` covers the base resolution, the
+rules, and that a weakened oasdiff call or a dropped rule turns the canaries
+red.
+
 ## Security scans
 
 - **gitleaks** (`just secrets`, pinned in `mise.toml`) scans every commit
@@ -70,4 +122,7 @@ These need the network (vulnerability databases), so they are not part of
 ## Proving a red check blocks
 
 A deliberately failing PR showed the checks going red; its link is in the
-`evidence` of feature m0-009 in `feature_list.json`.
+`evidence` of feature m0-009 in `feature_list.json`. No red PR has been run
+for the contract checks yet: `just contract-canaries` and the manual canaries
+in [`docs/evidence/m0-010/verification.md`](../evidence/m0-010/verification.md)
+show them failing, and CI's `contracts` job runs the same recipes.

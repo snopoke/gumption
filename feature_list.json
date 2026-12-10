@@ -383,8 +383,8 @@
       "area": "api",
       "title": "Breaking-change and docs-drift checks",
       "user_visible_behavior": "CI blocks breaking API changes and PRs that change the API, a plugin schema, or a config key without touching the matching docs page.",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "sk/awesome-euler-al39vb",
       "depends_on": [
         "m0-009"
       ],
@@ -394,8 +394,14 @@
         "scripts/check_docs_drift (or a Go tool) maps contract paths to docs pages and fails when one changes without the other; unit-tested.",
         "Canaries for both checks recorded in evidence."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/38; CI run 48530115036 green on d330a23 (all 6 jobs incl. `contracts`, `verify`)",
+        "`just api-breaking` vs main exit 0; manual canary (/api/v1 param made required) exit 1. docs/evidence/m0-010/verification.md",
+        "scripts/test_contract_checks.py: 35 tests (ResolveBase, Rules, DocsDrift, ApiBreaking incl. .oasdiff.yaml/OASDIFF_CONFIG isolation, Canaries) pass in `just harness`",
+        "`just contract-canaries` (in `just check`): 21 cases (4 breaking + 3 controls; 6 drift cases + 1 env-key rename, each without/with docs); manual drift canaries exit 1/0 in verification.md",
+        "`just check` exit 0 (via ./init.sh) on d330a23; review round 5 (fresh subagent): Accept, all rows 2"
+      ],
+      "notes": "Base = PR base until a release exists; switch to the last release with the release feature. Contract paths for plugin and config schemas are fixed by convention (docs/dev/ci.md -> Contract checks); a feature that adds a contract elsewhere adds a RULES entry. Review: rounds 1-4 Revise (fixed), round 5 Accept on d330a23. Human gate: owner merges PR #38 (.github/workflows/ci.yml)."
     },
     {
       "id": "m0-011",

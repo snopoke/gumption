@@ -9,6 +9,7 @@ golangci-lint = "2.15.0"
 "github:fe3dback/go-arch-lint" = "1.19.3"
 sqlc = "1.31.1"
 gitleaks = "8.30.1"
+"github:oasdiff/oasdiff" = "1.42.0"
 
 [settings]
 # Python from mise uses prebuilt binaries; never compile from source in CI.

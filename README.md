@@ -31,6 +31,7 @@ just db-up                    # start PostgreSQL and ClickHouse (compose.yaml)
 just migrate                  # apply the migrations in schema/
 just test-integration         # tests against real databases (testcontainers; needs Docker), with coverage
 just coverage origin/main     # coverage floors per module; no drop against origin/main
+just contracts                # oasdiff breaking-change check and docs drift against origin/main
 just security                 # gitleaks, govulncheck, npm audit (high+); needs the network
 just web-build                # build the web UI into web/dist (embedded by go build)
 just e2e                      # Playwright smoke test against the real binary
@@ -39,8 +40,8 @@ just --list                   # all recipes
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), described in
 [`docs/dev/ci.md`](docs/dev/ci.md)) runs `./init.sh`, the integration tests
-with the coverage gate, the Playwright smoke test and the security scans on
-every PR; the required `verify` check passes only when all of them pass.
+with the coverage gate, the Playwright smoke test, the contract checks
+(breaking API changes, docs drift) and the security scans on every PR; the required `verify` check passes only when all of them pass.
 
 The API contract is [`api/openapi.yaml`](api/openapi.yaml) (conventions:
 [`docs/api/conventions.md`](docs/api/conventions.md)). `just gen` writes the Go

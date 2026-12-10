@@ -92,4 +92,35 @@ curl -i localhost:8080/healthz
 4. `just check`. `just gen-check` fails if the committed generated code is not
    what `just gen` writes. The tests in `internal/api/server` check real
    responses against the contract with kin-openapi's validator.
-5. The PR touches `api/openapi.yaml`, so the owner reviews and merges it.
+5. Update the docs under `docs/api/` in the same PR: CI's `contracts` job
+   (`just docs-drift`) fails when `api/openapi.yaml` changes and no page
+   under `docs/api/` does.
+6. The PR touches `api/openapi.yaml`, so the owner reviews and merges it.
+
+## Compatibility
+
+Paths under a version prefix (`/api/vN/`, `/ingest/vN/`) promise backward
+compatibility. CI's `contracts` job runs `just api-breaking`
+(`scripts/api_breaking.py`): [oasdiff](https://github.com/oasdiff/oasdiff),
+pinned in `mise.toml`, compares `api/openapi.yaml` with the PR's base commit
+(the last release, once there is one) and fails on any breaking change of
+severity `ERR` on a versioned path: a removed endpoint, a new required
+parameter or request field, a removed response field, a narrower type, and so
+on. The root probes are not versioned and not covered.
+
+To make a breaking change, add the new shape under the next version prefix
+(`/api/v2/...`) and keep the old one. oasdiff also lets two changes through,
+both of which need the owner's review of the spec anyway:
+
+- an operation marked `x-stability-level: draft` or `alpha` may change
+  freely, so a new endpoint can be shaped before it is promised;
+- an operation already marked `deprecated: true` at the base may be removed;
+  if it also has an `x-sunset` date, not before that date. No minimum
+  deprecation period is configured yet; one belongs with the first release.
+
+oasdiff compares paths, not the document's `servers` list: changing
+`servers[].url` (today `/`) moves every endpoint but passes the check, so the
+owner's review of the spec has to catch it.
+
+Run it locally with `just api-breaking` (base: the merge base with
+`origin/main`) or `just api-breaking <ref>`.

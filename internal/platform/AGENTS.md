@@ -13,6 +13,13 @@ The root package is the port. Implementations (adapters, built-in plugins,
 generated code) go in subpackages of `internal/platform/`, which only this module
 and `cmd/gumption` may import (ADR 0002).
 
+## Contracts
+The configuration struct (m1-001) goes in `config.go` or `config_*.go` of
+this package, or under `internal/platform/config/`. Those are the paths the
+docs-drift check (`scripts/docs_drift.py`) pairs with `docs/configuration.md`:
+a change to them needs a change to that page in the same PR. Putting the
+struct elsewhere means adding a rule there first.
+
 ## Invariants
 - Imports only the Go standard library (no third-party module, no other internal module). Enforced by `.go-arch-lint.yml`.
 - The only package allowed to contain `go` statements (`.golangci.yml` ruleguard exemption); every goroutine it starts is owned, recovers panics, and stops on shutdown.

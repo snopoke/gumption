@@ -36,4 +36,4 @@ human-owned: propose an ADR, never work around the rule.
 - Coverage floor: 70%
 
 ## Gotchas
-- None yet. Add to this list when something surprises you.
+- Plugins for this port (`plugins/<port>/<name>/`) declare their configuration struct in `config.go` or `config_*.go` of their package. The docs-drift check (`scripts/docs_drift.py`, docs/dev/ci.md -> Contract checks) pairs only those files with `docs/plugins/<port>/<name>.md`; a struct elsewhere escapes it.

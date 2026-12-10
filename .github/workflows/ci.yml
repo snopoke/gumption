@@ -72,6 +72,34 @@ jobs:
           path: web/test-results/
           if-no-files-found: ignore
 
+  # Contract checks against the base commit: oasdiff fails on a breaking
+  # change to the versioned API, and docs-drift on a contract change (API
+  # spec, event schema, plugin config schema, config struct) without its docs
+  # page. On a push to main the base is the previous tip of main.
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5
+      # On a PR, HEAD is the merge commit actions/checkout made, so its first
+      # parent is exactly the base it merged into (the event's base.sha can
+      # be older on a re-run). On a push, the previous tip of main.
+      - name: Breaking API changes and docs drift
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            BASE_SHA="$(git rev-parse HEAD^1)"
+          else
+            BASE_SHA="$BEFORE"
+          fi
+          export BASE_SHA
+          just contracts
+
   # Secrets in the git history (gitleaks, full history), known-vulnerable Go
   # code (govulncheck), npm advisories of high or critical severity.
   security:
@@ -90,7 +118,7 @@ jobs:
   # change to the repository settings.
   verify:
     if: always()
-    needs: [check, integration, e2e, security]
+    needs: [check, integration, e2e, contracts, security]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

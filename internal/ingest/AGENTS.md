@@ -35,3 +35,4 @@ human-owned: propose an ADR, never work around the rule.
 
 ## Gotchas
 - `schema_agreement_test.go` tests a domain rule from here because domain may not import third-party modules (m0-004). Keep it here when the intake code arrives.
+- Plugins for this port (`plugins/<port>/<name>/`) declare their configuration struct in `config.go` or `config_*.go` of their package. The docs-drift check (`scripts/docs_drift.py`, docs/dev/ci.md -> Contract checks) pairs only those files with `docs/plugins/<port>/<name>.md`; a struct elsewhere escapes it.

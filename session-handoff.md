@@ -2,33 +2,31 @@
 
 ## Verified Now
 
-- What is currently working: m0-009 (CI pipeline) is `passing` on PR #35 (reviewer Accept in round 3, CI green); the owner merges it (CODEOWNERS). CI has five jobs: `check` (`./init.sh`), `integration` (`just test-integration` + coverage gate), `e2e` (Playwright smoke + screenshots artifact), `security` (gitleaks, govulncheck, npm audit high+), and `verify` (required; passes only if all four pass). Docs: `docs/dev/ci.md`.
-- What verification actually ran: `just check` exit 0; `just coverage origin/main` (all floors met, none dropped); `just secrets`, `just vulncheck`, `just npm-audit` clean; `scripts/test_secrets_canary.py` (3 tests); CI run 48378366892 on 4b1aceb green on all five jobs (later commits change docs, bookkeeping and test output only); canary PRs #36 (failing test) and #37 (coverage drop) went red and are closed. Pointers in m0-009's `evidence`.
+- What is currently working: m0-010 (breaking-change and docs-drift checks) is `passing` on PR #38 (branch `sk/awesome-euler-al39vb`). Review round 5 (fresh subagent) on d330a23: **Accept**, all rows 2. The PR is ready for review and waits on the owner's merge, because it touches `.github/workflows/ci.yml` (CODEOWNERS).
+- What verification actually ran: `./init.sh` exit 0 on d330a23 (includes `just contract-canaries`, 21 cases, and `scripts/test_contract_checks.py`, 35 tests); CI run 48530115036 green on all 6 jobs; the reviewer re-ran `just api-breaking`/`just docs-drift` against main (exit 0) and manual canaries in a throwaway clone. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
 
 ## Changed This Session
 
-- Code or behavior added: `.github/workflows/ci.yml`, `scripts/coverage.py` (+ tests), `scripts/secrets_canary.py` (scans with the project's `.gitleaks.toml`/`.gitleaksignore`, so an allowlist-everything config turns it red; tests in `scripts/test_secrets_canary.py`), `just` recipes `test-integration` (now writes `.coverage/integration.out`), `coverage [ref]`, `security`, `secrets`, `vulncheck`, `npm-audit`; govulncheck `tool` in `go.mod`; gitleaks in `mise.toml`; `.gitleaksignore`.
-- Infrastructure or harness changes: `.github/CODEOWNERS` gains `/.gitleaksignore` and `/.gitleaks.toml`. Session 013 moved to `docs/progress/2026-12.md`.
-- Decisions: Session 018 entry of `claude-progress.md`. No new human question.
+- Code or behavior added: none (bookkeeping only: m0-010 `passing`, evidence, progress log Session 020, Session 015 moved to `docs/progress/2026-12.md`).
+- Infrastructure or harness changes: none.
+- Decisions: none new. No new human question.
 
 ## Broken Or Unverified
 
 - Known defect: none.
-- The canary branches `canary/m0-009-red-1796841184` and `canary/m0-009-coverage-1796841197` are still on the remote: the sandbox proxy refuses branch deletion (403). The owner can delete them.
 - Risk for the next session:
-  - PR #35 touches `.github/` (human-owned): the owner merges it. Until then `main` CI still runs only `./init.sh`.
-  - Docker Hub rate-limits image pulls in the cloud sandbox (429). Pull from `mirror.gcr.io/library/postgres:18-alpine` and `mirror.gcr.io/clickhouse/clickhouse-server:25.8` and `docker tag` them to the names in `compose.yaml`. Start Docker with `dockerd > /tmp/dockerd.log 2>&1 &`.
-  - The coverage ratchet is strict (one decimal per module): new code in a module needs tests at least as good as the module's current percentage.
+  - PR #38 is human-owned. Until the owner merges it, `main` still shows m0-010 `in_progress` with owner `sk/awesome-euler-al39vb`; do not start m0-010 again, and do not treat #38 as an idle agent PR to resume (it is ready, not a draft).
+  - Docs drift's env-key rule: keys built from parts (`"GUMPTION_" + name`) are invisible; `MYGUMPTION_FOO` and keys named only in Go comments count (false positives only). m1-001 must keep the config struct in `internal/platform/config*.go` or `internal/platform/config/` and write `docs/configuration.md`.
+  - Owner options (not decisions): add `scripts/api_breaking.py`, `docs_drift.py`, `contract_base.py`, `contract_canaries.py` (and `coverage.py`, `secrets_canary.py`) to CODEOWNERS; the `canary/m0-009-*` branches can be deleted.
+  - Docker Hub rate-limits pulls in the sandbox: use `mirror.gcr.io/...` and `docker tag` (see `docs/dev/databases.md`).
 
 ## Next Best Step
 
-- If PR #35 is still open, it is waiting on the owner's merge (CODEOWNERS); its description has the reviewer verdict.
-- Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose dependencies pass. Features that depend on m0-009 must wait for #35 to merge.
-- Owner choice raised by the reviewer (optional): `scripts/coverage.py` (the floors) and `scripts/secrets_canary.py` are agent-editable; the owner may add them to CODEOWNERS.
-- What must not change: `docs/design.md`, the coverage floors, and the lint limits, unless the owner approves.
+- Next ready feature: the lowest-priority `not_started` feature whose `depends_on` are all `passing` on `main`. m0-012 (M0 exit gate) needs m0-010 merged first; if #38 is not merged yet, pick the next ready feature outside M0 (check `feature_list.json`).
+- What must not change: `docs/design.md`, the coverage floors, the lint limits, unless the owner approves.
 
 ## Commands
 
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
-- CI-only checks locally: `just test-integration && just coverage origin/main`, `just security`, `just e2e`
+- CI-only checks locally: `just contracts`, `just test-integration && just coverage origin/main`, `just security`, `just e2e`
