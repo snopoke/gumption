@@ -84,10 +84,21 @@ jobs:
         with:
           fetch-depth: 0
       - uses: jdx/mise-action@v5
+      # On a PR, HEAD is the merge commit actions/checkout made, so its first
+      # parent is exactly the base it merged into (the event's base.sha can
+      # be older on a re-run). On a push, the previous tip of main.
       - name: Breaking API changes and docs drift
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: just contracts
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = pull_request ]; then
+            BASE_SHA="$(git rev-parse HEAD^1)"
+          else
+            BASE_SHA="$BEFORE"
+          fi
+          export BASE_SHA
+          just contracts
 
   # Secrets in the git history (gitleaks, full history), known-vulnerable Go
   # code (govulncheck), npm advisories of high or critical severity.

@@ -9,7 +9,7 @@ anything CI does can be run locally the same way.
 | `check` | `./init.sh` → `just check` | any guardrail in `just check` fails (harness, gen-check, gofmt, build, vet, lint, arch, canaries, unit tests, web checks) |
 | `integration` | `just test-integration`, then `just coverage <base sha>` | an integration test fails (real PostgreSQL and ClickHouse via testcontainers), a module is under its coverage floor, or a module's coverage dropped against the PR's base |
 | `e2e` | `npx playwright install --with-deps chromium`, `just e2e` | the Playwright smoke test fails (light and dark, any console error). The screenshots are kept as the `e2e-screenshots` artifact |
-| `contracts` | `just contracts` with `BASE_SHA` = the PR's base (on a push to `main`, the previous tip) | oasdiff finds a breaking change on a versioned API path, or a contract changed without its docs page (below) |
+| `contracts` | `just contracts` with `BASE_SHA` = the PR's base (the first parent of the merge commit CI checks out; on a push to `main`, the previous tip) | oasdiff finds a breaking change on a versioned API path, or a contract changed without its docs page (below) |
 | `security` | `just security` | gitleaks finds a secret anywhere in the git history, govulncheck finds a vulnerability in Go code the binary calls, or `npm audit` reports a high or critical advisory in `web/`; or the secrets canary shows gitleaks no longer fails on a committed token |
 | `verify` | after all of the above | any of them did not succeed (failed, cancelled or skipped) |
 
@@ -63,7 +63,8 @@ A base that cannot be found fails the job; it never passes silently.
 - **Docs drift** (`just docs-drift`, `scripts/docs_drift.py`), design
   guardrail 10: a changed contract file needs a change (edit, add or delete)
   to its docs in the same diff. The working tree is compared, so uncommitted
-  edits count locally. `*_test.go` files are not contracts.
+  edits to tracked files count locally (a new file counts once it is `git
+  add`ed). `*_test.go` files are not contracts.
 
   | Contract | Changed file | Docs that must change |
   | --- | --- | --- |

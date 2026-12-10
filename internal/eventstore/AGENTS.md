@@ -52,3 +52,4 @@ human-owned: propose an ADR, never work around the rule.
   server refuses to start (`deploy/clickhouse/low-memory.xml`).
 - The compose file sets no `nofile` ulimit: some sandboxes cannot raise it,
   and ClickHouse only warns without it.
+- Plugins for this port (`plugins/<port>/<name>/`) declare their configuration struct in `config.go` or `config_*.go` of their package. The docs-drift check (`scripts/docs_drift.py`, docs/dev/ci.md -> Contract checks) pairs only those files with `docs/plugins/<port>/<name>.md`; a struct elsewhere escapes it.
