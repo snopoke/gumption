@@ -6,31 +6,35 @@ Run with `mise exec -- just canaries --report <file>` in a cloud sandbox
 (4 CPUs, Docker started with `dockerd &`, database images pulled from
 `mirror.gcr.io` and tagged as in `compose.yaml`). Every gate passed on the
 unmodified clone (control), and every canary made its gate fail at the
-expected recipe with the expected message. Total about 22 minutes.
+expected recipe with the expected message. Total about 25 minutes. (The
+first full run, 20/20 on e504c67, predates the `coverage-drop` canary added
+in review round 1.)
 
-Canary run on `e504c6773e6f` (2026-12-10 19:15 UTC).
+Canary run on `26f42e6c700e` (2026-12-10 20:10 UTC).
 
 | Canary | Gate | Result | Detail | Seconds |
 | --- | --- | --- | --- | --- |
-| control: check | `just check` | ok | passes unmodified | 169 |
+| control: check | `just check` | ok | passes unmodified | 199 |
 | control: contracts | `just contracts <base>` | ok | passes unmodified | 0 |
-| control: coverage | `just test-integration && just coverage` | ok | passes unmodified | 16 |
+| control: coverage | `just test-integration && just coverage` | ok | passes unmodified | 19 |
+| control: coverage-base | `just test-integration && just coverage <base>` | ok | passes unmodified | 36 |
 | control: secrets | `just secrets` | ok | passes unmodified | 2 |
-| go-lint | `just check` | ok | `lint` failed with /errcheck/ | 32 |
-| go-file-size | `just check` | ok | `lint` failed with /file-length-limit/ | 33 |
-| go-func-size | `just check` | ok | `lint` failed with /funlen/ | 33 |
-| gofmt | `just check` | ok | `fmt-check` failed with /gofmt needed/ | 28 |
-| go-import-rule | `just check` | ok | `arch` failed with /shouldn't depend on \S*/internal/metastore/ | 46 |
-| generated-drift | `just check` | ok | `gen-check` failed with /stale: internal/api/gen// | 29 |
-| permission-test | `just check` | ok | `test` failed with /TestEveryOperationDeclaresPermission/ | 129 |
-| web-lint | `just check` | ok | `web-lint` failed with /no-explicit-any/ | 130 |
-| web-types | `just check` | ok | `web-typecheck` failed with /TS2532\|TS18048/ | 135 |
-| web-file-size | `just check` | ok | `web-lint` failed with /max-lines(?!-per-function)/ | 139 |
-| web-func-size | `just check` | ok | `web-lint` failed with /max-lines-per-function/ | 147 |
-| web-import-rule | `just check` | ok | `web-lint` failed with /no-cross-feature/ | 143 |
+| go-lint | `just check` | ok | `lint` failed with /errcheck/ | 35 |
+| go-file-size | `just check` | ok | `lint` failed with /file-length-limit/ | 34 |
+| go-func-size | `just check` | ok | `lint` failed with /funlen/ | 34 |
+| gofmt | `just check` | ok | `fmt-check` failed with /gofmt needed/ | 30 |
+| go-import-rule | `just check` | ok | `arch` failed with /shouldn't depend on \S*/internal/metastore/ | 47 |
+| generated-drift | `just check` | ok | `gen-check` failed with /stale: internal/api/gen// | 33 |
+| permission-test | `just check` | ok | `test` failed with /TestEveryOperationDeclaresPermission/ | 133 |
+| web-lint | `just check` | ok | `web-lint` failed with /no-explicit-any/ | 138 |
+| web-types | `just check` | ok | `web-typecheck` failed with /TS2532\|TS18048/ | 128 |
+| web-file-size | `just check` | ok | `web-lint` failed with /max-lines(?!-per-function)/ | 136 |
+| web-func-size | `just check` | ok | `web-lint` failed with /max-lines-per-function/ | 128 |
+| web-import-rule | `just check` | ok | `web-lint` failed with /no-cross-feature/ | 128 |
 | docs-drift | `just contracts <base>` | ok | `docs-drift` failed with /api/openapi\.yaml \(API contract\) changed, but docs/api/\* did not/ | 1 |
 | oasdiff | `just contracts <base>` | ok | `api-breaking` failed with /api-path-removed-without-deprecation[^\n]*\n\s*in API GET /api/v1/zz-canaries/ | 1 |
-| coverage-floor | `just test-integration && just coverage` | ok | `coverage` failed with /internal/domain: [0-9.]+% is under its 90% floor/ | 19 |
+| coverage-floor | `just test-integration && just coverage` | ok | `coverage` failed with /internal/domain: [0-9.]+% is under its 90% floor/ | 17 |
+| coverage-drop | `just test-integration && just coverage <base>` | ok | `coverage` failed with /internal/api: [0-9.]+% dropped from [0-9.]+% at the base/ | 34 |
 | secrets | `just secrets` | ok | `secrets` failed with /leaks found/ | 1 |
 
 A first run (on d2c7f11) found one canary defect, not a guardrail defect:
@@ -62,7 +66,7 @@ project.
 
 ## CI
 
-Run 48621804704 on e504c67: check, integration, e2e, security, contracts,
+Run 48632594049 on 26f42e6: check, integration, e2e, security, contracts,
 verify all green.
 
 ## Coverage at the gate (just test-integration && just coverage)

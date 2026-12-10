@@ -453,11 +453,11 @@
       ],
       "evidence": [
         "PR #39 (branch sk/awesome-euler-75avwo)",
-        "just canaries: 20/20 ok on e504c67 (16 canaries, 4 gate controls); table in docs/evidence/m0-012/verification.md",
-        "Gates: just check (lint, size limits Go+web, gofmt, arch, gen-check, permission test, web lint/types/imports), just contracts <base> (docs drift, oasdiff), just coverage (floor), just secrets",
+        "just canaries: 22/22 ok on 26f42e6 (17 canaries, 5 gate controls); table in docs/evidence/m0-012/verification.md",
+        "Gates: just check (lint, size limits Go+web, gofmt, arch, gen-check, permission test, web lint/types/imports), just contracts <base> (docs drift, oasdiff), just coverage [<base>] (floor, drop), just secrets",
         "scripts/test_canaries.py (in just harness); web lint canaries 21 cases incl. max-lines, max-lines-per-function",
         "docs/harness/quality-document.md first grades (2026-12-10)",
-        "CI run 48621804704 green on e504c67"
+        "CI run 48632594049 green on 26f42e6"
       ],
       "notes": "Web size limits added (ESLint max-lines 500, max-lines-per-function 80). Contracts, coverage and secrets are proven against the gate CI runs them in, not `just check` (default of D-012, which asks whether design.md or just check changes). Guardrails without a canary and where they are proven: docs/dev/ci.md -> Guardrail canaries (4 fixtures, 5, 7, 8 govulncheck/npm audit). D-013: ADR 0002/0003 acceptance."
     },

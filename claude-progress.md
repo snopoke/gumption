@@ -113,7 +113,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Guardrails outside `just check` (contracts, coverage, secrets) are proven against the gate CI runs them in, not `just check` (today they are CI-only jobs; coverage needs Docker). The verification step says "asserts `just check` fails"; this is the substitution. Whether design.md or `just check` should change is D-012 (#40); the default keeps the split.
   - `just canaries` is not in `just check` or CI (about 22 minutes, Docker). Run it after changing a gate's wiring and at each milestone gate.
   - Canaries clone with `git clone --shared` (not a copy) so gitleaks sees the real history: `.gitleaksignore` pins findings by commit.
-- Verification run: `just canaries` 20/20 ok on e504c67 (`docs/evidence/m0-012/verification.md`); CI run 48621804704 green.
+- Verification run: `just canaries` 22/22 ok on 26f42e6 (`docs/evidence/m0-012/verification.md`); CI run 48632594049 green.
 - Lesson for agents: require the failing recipe *and* the message. The first run's Go function-size canary failed `lint` on `unused`, not `funlen` (funlen counts body lines only); only the message check caught it.
 - Not covered (no guardrail yet): performance gates (guardrail 7), the SDK fixture compatibility test (guardrail 4).
 - Next best step: see `session-handoff.md`.

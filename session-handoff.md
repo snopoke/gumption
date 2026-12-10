@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: m0-012 (M0 exit gate) on PR #39, branch `sk/awesome-euler-75avwo`. `just canaries` 20/20 ok (17 canaries, 5 controls) on e504c67; CI run 48621804704 green. Review status: see the PR description and m0-012's `status` in `feature_list.json`.
+- What is currently working: m0-012 (M0 exit gate) on PR #39, branch `sk/awesome-euler-75avwo`. `just canaries` 22/22 ok (17 canaries, 5 controls) on 26f42e6; CI run 48632594049 green. Review status: see the PR description and m0-012's `status` in `feature_list.json`.
 - What verification actually ran: `just canaries --report` (table in `docs/evidence/m0-012/verification.md`), `just web-lint-canaries` (21 cases), `just harness` (incl. `scripts/test_canaries.py`), `just test-integration && just coverage`, `./init.sh`.
 
 ## Changed This Session
