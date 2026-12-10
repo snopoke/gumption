@@ -451,8 +451,15 @@
         "docs/harness/quality-document.md updated with first real grades.",
         "Evaluator rubric run on M0 as a whole; verdict recorded in claude-progress.md."
       ],
-      "evidence": [],
-      "notes": "From m0-007 review: design guardrail 9 (files over 500 lines, functions over 80) is enforced for Go only; add ESLint max-lines / max-lines-per-function for web/ with canaries before this gate passes."
+      "evidence": [
+        "PR #39 (branch sk/awesome-euler-75avwo)",
+        "just canaries: 20/20 ok on e504c67 (16 canaries, 4 gate controls); table in docs/evidence/m0-012/verification.md",
+        "Gates: just check (lint, size limits Go+web, gofmt, arch, gen-check, permission test, web lint/types/imports), just contracts <base> (docs drift, oasdiff), just coverage (floor), just secrets",
+        "scripts/test_canaries.py (in just harness); web lint canaries 21 cases incl. max-lines, max-lines-per-function",
+        "docs/harness/quality-document.md first grades (2026-12-10)",
+        "CI run 48621804704 green on e504c67"
+      ],
+      "notes": "Web size limits added (ESLint max-lines 500, max-lines-per-function 80). Contracts, coverage and secrets are proven against the gate CI runs for them (just check cannot run them: base commit, Docker, network). Not covered: guardrail 7 (no benchmarks yet), guardrail 4 SDK fixtures (no SDK yet)."
     },
     {
       "id": "m1-001",

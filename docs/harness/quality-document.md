@@ -29,9 +29,9 @@ understand. D: not working or structurally unsound. `-` means not built yet.
 | Layer | Grade | Boundary enforcement | Agent legibility | Key gaps | Last updated |
 | --- | --- | --- | --- | --- | --- |
 | platform | - | go-arch-lint (port only) | AGENTS.md written | not built | 2026-12-10 |
-| domain | B | go-arch-lint (imports only platform) | good | event types, validation and merge rules only; metric definitions not built | 2026-12-10 |
+| domain | B | go-arch-lint (imports only platform) | good | event types, validation and merge rules only (coverage 98.5%); metric definitions not built | 2026-12-10 |
 | ingest | - | go-arch-lint (port only) | AGENTS.md written | not built | 2026-12-10 |
-| eventstore | C | go-arch-lint, ports vs implementation (ADR 0002) | good | ClickHouse Open/Migrate only; no tables | 2026-12-10 |
+| eventstore | C | go-arch-lint, ports vs implementation (ADR 0002) | good | ClickHouse Open/Migrate only; no tables; coverage 72.9%, near the 70% floor | 2026-12-10 |
 | metastore | C | go-arch-lint | good | PostgreSQL Open/Migrate, sqlc wiring; no tables | 2026-12-10 |
 | query | - | go-arch-lint (port only) | AGENTS.md written | not built | 2026-12-10 |
 | identity | - | go-arch-lint (port only) | AGENTS.md written | not built | 2026-12-10 |

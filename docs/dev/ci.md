@@ -149,7 +149,7 @@ recipe as failed, and the output names the guardrail's message, so a gate
 that fails earlier for another reason does not count. Each gate also runs
 once on the unmodified clone and must pass. `just canaries --list` lists
 them, `--only NAME,...` runs a subset (with its controls), `--report FILE`
-writes a Markdown table. It runs `just check` once per canary (about 45
+writes a Markdown table. It runs `just check` once per canary (about 25
 minutes in all) and needs Docker for the coverage canary, so it is not part
 of `just check` or CI; run it after changing a gate's wiring (the justfile,
 a check script, a lint config) and at each milestone gate. The M0 run is in

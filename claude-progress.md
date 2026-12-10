@@ -12,39 +12,15 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
 - Databases (m0-008, merged in PR #31): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker; not in `just check`, run by CI's `integration` job). In a cloud sandbox, start Docker with `dockerd &` first.
-- Features passing: 14 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011, m0-009 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32, #35). m0-010 passing on PR #38 (review Accept), waiting on the owner's merge (touches `.github/workflows/ci.yml`).
+- Features passing: 15 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011, m0-009, m0-010 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32, #35, #38). m0-012 (M0 exit gate) in progress on PR #39.
 - Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check`; CI's `e2e` job runs it.
 - `gumption sim` (m0-011, PR #32): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
 - Contract checks (m0-010, PR #38): `just contracts [base]` = `api-breaking` (oasdiff, pinned in `mise.toml`) + `docs-drift`, against `$BASE_SHA` or the merge base with `origin/main`; CI job `contracts`. `just contract-canaries` is in `just check`. Docs: `docs/dev/ci.md` → Contract checks.
+- Guardrail canaries (m0-012, PR #39): `just canaries` proves each guardrail fails its real gate (16 canaries + 4 controls, ~22 min, needs Docker; not in `just check` or CI). Docs: `docs/dev/ci.md` -> Guardrail canaries.
 - Open human decisions: none.
 - Current blocker: none.
 
 ## Session Log
-
-### Session 016
-
-- Date: 2026-12-09
-- Goal: m0-008 "Dev dependencies, migrations framework, and integration test harness" (scheduled builder; no open PRs at start, so no overlap).
-- Completed (PR #31, branch `sk/awesome-euler-8y3ob9`):
-  - `compose.yaml` (PostgreSQL 18-alpine, ClickHouse 25.8, ports on 127.0.0.1, dev-only credentials) and `deploy/clickhouse/low-memory{,-users}.xml`.
-  - `schema/postgres/00001_init.sql`, `schema/clickhouse/00001_init.sql` (no-op; goose creates `goose_db_version`); `schema/embed.go` (package `schema`, only `cmd` imports it: ADR 0003 proposed, `.go-arch-lint.yml` component, arch canaries extended).
-  - `internal/metastore/postgres`: `Open`, `Migrate` (session advisory lock `MigrationLockKey` = first 8 bytes of sha256("gumption:migrate"), goose Provider, steps run under the lock), sqlc output `sqlcgen/`. `internal/eventstore/clickhouse`: `Open`, `Migrate`.
-  - `gumption migrate` (cmd/gumption/migrate.go), `just db-up|db-down|migrate|test-integration`, sqlc pinned in `mise.toml`, `just gen`/`gen-check` cover sqlc.
-  - Integration tests (tag `integration`): `pgtest`/`chtest` helpers read the image from `compose.yaml`; lock tests use a gate advisory lock so overlap is deterministic.
-  - Docs: `docs/dev/databases.md`, module `AGENTS.md`, README, `docs/evidence/m0-008/verification.md`.
-- Agent decisions:
-  - pgx v5 (pool) for PostgreSQL; goose gets a `database/sql` wrapper (`stdlib.OpenDBFromPool`). sqlc emits pgx/v5 code.
-  - One PostgreSQL lock covers both stores: ClickHouse has none, so `postgres.Migrate` takes steps and cmd passes the ClickHouse migrations as one.
-  - Own lock instead of goose's `lock.NewPostgresSessionLocker`: the lock has to span the ClickHouse step too, and the tests need the key.
-  - DSNs come from flags, then `$GUMPTION_POSTGRES_DSN`/`$GUMPTION_CLICKHOUSE_DSN`, then the compose defaults, resolved after parsing so `-h` never prints a password from the environment. The configuration file (m1-001) replaces the variables.
-  - Migrations at `serve` startup are deferred to the first feature that gives `serve` a database.
-  - The first sqlc query is `ServerVersionNum` (no tables exist yet).
-  - The compose file sets no `nofile` ulimit (the sandbox cannot raise it; ClickHouse only warns).
-- Verification run: see m0-008 `evidence` and `docs/evidence/m0-008/verification.md`. Mutations: a no-op lock fails 4 lock tests; editing sqlc output or a query without `just gen` fails `just gen-check`.
-- Lesson for agents: the first concurrency test raced two goroutines and the control (no lock) passed only sometimes. Make overlap deterministic: hold a gate lock inside the migration and wait for `pg_stat_activity` to show the waiters. Give each migrator its own pool, or they starve each other.
-- Known risk or unresolved issue: `just test-integration` needs Docker and is not in CI yet (m0-009). Integration-test containers take about 10 s per package.
-- Review: round 1 **Accept** (all 2s, fresh subagent). Optional findings left as follow-ups in the m0-008 `notes`: no test asserts that cmd runs the ClickHouse step inside the lock; duplicated compose-image regex; the cancel test's deadline also covers `pool.Acquire`.
-- Next best step: the owner merges PR #31 (human-owned paths). Then m0-009 (CI, which must run `just test-integration` and `just e2e`).
 
 ### Session 017
 
@@ -124,3 +100,21 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Completed: m0-010 set to `passing` with evidence pointing at d330a23 and run 48530115036. PR #38 marked ready; the owner merges it (`.github/workflows/ci.yml`).
 - Reviewer optional notes not taken (false positives only, never a missed key): `git grep -o` makes `MYGUMPTION_FOO` count as `GUMPTION_FOO`; a key named only in a Go comment counts. README line-length nit left.
 - Next best step: see `session-handoff.md`.
+
+### Session 021
+
+- Date: 2026-12-10
+- Goal: m0-012 "M0 exit gate: every guardrail proven on a sample module" (scheduled builder; no open PRs, PR #38 merged).
+- Completed (branch `sk/awesome-euler-75avwo`, PR #39):
+  - `scripts/canaries.py` + `just canaries`: 16 canaries, each committed to a `git clone --shared` of HEAD plus the working tree, run through the real gate (`just check`, `just contracts <base>`, `just test-integration && just coverage`, `just secrets`); a canary passes only if just names the expected recipe as failed and the output matches the guardrail's message; each gate's control on the unmodified clone must pass. `scripts/test_canaries.py` (in `just harness`).
+  - Web size limits (from the m0-007 review): ESLint `max-lines` 500, `max-lines-per-function` 80, two new web lint canaries.
+  - First real grades in `docs/harness/quality-document.md`; `docs/dev/ci.md` -> Guardrail canaries; `docs/evidence/m0-012/`.
+- Agent decisions:
+  - Guardrails outside `just check` (contracts, coverage, secrets) are proven against the gate CI runs for them, not `just check`: `just check` cannot run them (base commit, Docker, network). The verification step says "asserts `just check` fails"; this is the substitution, noted here and in the evidence.
+  - `just canaries` is not in `just check` or CI (about 22 minutes, Docker). Run it after changing a gate's wiring and at each milestone gate.
+  - Canaries clone with `git clone --shared` (not a copy) so gitleaks sees the real history: `.gitleaksignore` pins findings by commit.
+- Verification run: `just canaries` 20/20 ok on e504c67 (`docs/evidence/m0-012/verification.md`); CI run 48621804704 green.
+- Lesson for agents: require the failing recipe *and* the message. The first run's Go function-size canary failed `lint` on `unused`, not `funlen` (funlen counts body lines only); only the message check caught it.
+- Not covered (no guardrail yet): performance gates (guardrail 7), the SDK fixture compatibility test (guardrail 4).
+- Next best step: see `session-handoff.md`.
+
