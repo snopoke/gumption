@@ -27,6 +27,12 @@ class CheckHarnessTest(unittest.TestCase):
             dst.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(REPO / rel, dst)
         (self.tmp / "CLAUDE.md").symlink_to("AGENTS.md")
+        # Archived milestones: live features may depend on archived ones.
+        archive = REPO / check_harness.FEATURE_ARCHIVE_DIR
+        for arch in archive.glob("*.json") if archive.is_dir() else []:
+            dst = self.tmp / check_harness.FEATURE_ARCHIVE_DIR / arch.name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(arch, dst)
         self.data = json.loads((REPO / "feature_list.json").read_text())
 
     def run_with(self, mutate):
@@ -48,8 +54,8 @@ class CheckHarnessTest(unittest.TestCase):
     def test_passing_requires_passing_dependencies(self):
         def m(fs):
             fs[0].update(status="not_started")
-            fs[1].update(status="passing", evidence=["x"])
-        self.assertFires(m, "dependency m0-001 is not")
+            fs[1].update(status="passing", evidence=["x"], depends_on=[fs[0]["id"]])
+        self.assertFires(m, f"dependency {self.data['features'][0]['id']} is not")
 
     def test_in_progress_requires_owner(self):
         self.assertFires(lambda fs: fs[0].update(status="in_progress", owner=None), "requires an owner")
@@ -67,7 +73,10 @@ class CheckHarnessTest(unittest.TestCase):
         self.assertFires(lambda fs: fs[0]["depends_on"].append("zz-999"), "unknown feature")
 
     def test_cycle(self):
-        self.assertFires(lambda fs: fs[0]["depends_on"].append(fs[1]["id"]), "dependency cycle")
+        def m(fs):
+            fs[1]["depends_on"] = [fs[0]["id"]]
+            fs[0]["depends_on"].append(fs[1]["id"])
+        self.assertFires(m, "dependency cycle")
 
     def test_unknown_decision_reference(self):
         self.assertFires(lambda fs: fs[0].update(notes="waiting on D-999"), "D-999")

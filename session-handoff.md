@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- What is currently working: m0-012 (M0 exit gate) on PR #39, branch `sk/awesome-euler-75avwo`. `just canaries` 22/22 ok (17 canaries, 5 controls) on 26f42e6; CI run 48632594049 green. Review status: see the PR description and m0-012's `status` in `feature_list.json`.
+- What is currently working: m0-012 (M0 exit gate) is `passing` on PR #39, branch `sk/awesome-euler-75avwo`; review round 3 **Accept**, M0 rubric verdict **Accept**. `just canaries` 22/22 ok (17 canaries, 5 controls incl. the vacuity check) on 576ec08, clean tree; CI run 48643112362 green. M0 is archived to `docs/features/M0.json`. The PR is ready and waits on the owner's merge (human-owned paths); that merge confirms the M0 gate (D-006).
 - What verification actually ran: `just canaries --report` (table in `docs/evidence/m0-012/verification.md`), `just web-lint-canaries` (21 cases), `just harness` (incl. `scripts/test_canaries.py`), `just test-integration && just coverage`, `./init.sh`.
 
 ## Changed This Session
@@ -15,13 +15,13 @@
 
 - Known defect: none.
 - Risk for the next session:
-  - PR #39 touches human-owned paths (`web/eslint.config.js`, `docs/harness/quality-document.md`), so the owner merges it. Until then `main` shows m0-012 `in_progress`; do not restart it.
+  - PR #39 touches human-owned paths (`web/eslint.config.js`, `docs/harness/quality-document.md`), so the owner merges it. Until then `main` shows m0-012 `in_progress` and M0 unarchived; do not restart it, and do not treat #39 (ready, not a draft) as an idle PR to resume.
   - Not proven by a canary because the guardrail does not exist yet: performance gates (guardrail 7), SDK fixture compatibility (guardrail 4). The feature adding each must add its canary to `scripts/canaries.py`.
   - `just canaries` needs Docker (cloud sandbox: `dockerd &`, images from `mirror.gcr.io` tagged as in `compose.yaml`).
 
 ## Next Best Step
 
-- On the reviewer's Accept, this PR sets m0-012 `passing`, records the M0 rubric verdict in `claude-progress.md`, and archives M0 to `docs/features/M0.json`; the owner's merge of #39 confirms the M0 gate (D-006). Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose `depends_on` are all `passing` (M1 starts with m1-001).
+- Start M1: the lowest-priority `not_started` feature in `feature_list.json` whose `depends_on` are all `passing` (m0-012 counts as passing only once #39 is merged; until then, pick a feature that does not depend on it). Read D-012/D-013 answers first. Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose `depends_on` are all `passing` (M1 starts with m1-001).
 - What must not change: `docs/design.md`, the coverage floors, the lint limits, unless the owner approves.
 
 ## Commands

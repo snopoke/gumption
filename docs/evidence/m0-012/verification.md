@@ -6,36 +6,38 @@ Run with `mise exec -- just canaries --report <file>` in a cloud sandbox
 (4 CPUs, Docker started with `dockerd &`, database images pulled from
 `mirror.gcr.io` and tagged as in `compose.yaml`). Every gate passed on the
 unmodified clone (control), and every canary made its gate fail at the
-expected recipe with the expected message. Total about 25 minutes. (The
-first full run, 20/20 on e504c67, predates the `coverage-drop` canary added
-in review round 1.)
+expected recipe with the expected message. Total about 25 minutes. Run on a clean
+tree at the final code commit.
 
-Canary run on `26f42e6c700e` (2026-12-10 20:10 UTC).
+Canary run on `576ec080b657` (2026-12-10 21:26 UTC).
 
 | Canary | Gate | Result | Detail | Seconds |
 | --- | --- | --- | --- | --- |
-| control: check | `just check` | ok | passes unmodified | 199 |
+| control: check | `just check` | ok | passes unmodified | 160 |
 | control: contracts | `just contracts <base>` | ok | passes unmodified | 0 |
-| control: coverage | `just test-integration && just coverage` | ok | passes unmodified | 19 |
-| control: coverage-base | `just test-integration && just coverage <base>` | ok | passes unmodified | 36 |
+| control: coverage | `just test-integration && just coverage` | ok | passes unmodified | 16 |
+| control: coverage-base | `just test-integration && just coverage <base>` | ok | passes unmodified | 30 |
 | control: secrets | `just secrets` | ok | passes unmodified | 2 |
-| go-lint | `just check` | ok | `lint` failed with /errcheck/ | 35 |
-| go-file-size | `just check` | ok | `lint` failed with /file-length-limit/ | 34 |
-| go-func-size | `just check` | ok | `lint` failed with /funlen/ | 34 |
-| gofmt | `just check` | ok | `fmt-check` failed with /gofmt needed/ | 30 |
-| go-import-rule | `just check` | ok | `arch` failed with /shouldn't depend on \S*/internal/metastore/ | 47 |
-| generated-drift | `just check` | ok | `gen-check` failed with /stale: internal/api/gen// | 33 |
-| permission-test | `just check` | ok | `test` failed with /TestEveryOperationDeclaresPermission/ | 133 |
-| web-lint | `just check` | ok | `web-lint` failed with /no-explicit-any/ | 138 |
-| web-types | `just check` | ok | `web-typecheck` failed with /TS2532\|TS18048/ | 128 |
-| web-file-size | `just check` | ok | `web-lint` failed with /max-lines(?!-per-function)/ | 136 |
-| web-func-size | `just check` | ok | `web-lint` failed with /max-lines-per-function/ | 128 |
-| web-import-rule | `just check` | ok | `web-lint` failed with /no-cross-feature/ | 128 |
+| go-lint | `just check` | ok | `lint` failed with /errcheck/ | 30 |
+| go-file-size | `just check` | ok | `lint` failed with /file-length-limit/ | 30 |
+| go-func-size | `just check` | ok | `lint` failed with /funlen/ | 30 |
+| gofmt | `just check` | ok | `fmt-check` failed with /gofmt needed/ | 27 |
+| go-import-rule | `just check` | ok | `arch` failed with /shouldn't depend on \S*/internal/metastore/ | 41 |
+| generated-drift | `just check` | ok | `gen-check` failed with /stale: internal/api/gen// | 29 |
+| permission-test | `just check` | ok | `test` failed with /TestEveryOperationDeclaresPermission/ | 117 |
+| web-lint | `just check` | ok | `web-lint` failed with /no-explicit-any/ | 125 |
+| web-types | `just check` | ok | `web-typecheck` failed with /TS2532\|TS18048/ | 121 |
+| web-file-size | `just check` | ok | `web-lint` failed with /max-lines(?!-per-function)/ | 122 |
+| web-func-size | `just check` | ok | `web-lint` failed with /max-lines-per-function/ | 123 |
+| web-import-rule | `just check` | ok | `web-lint` failed with /no-cross-feature/ | 120 |
 | docs-drift | `just contracts <base>` | ok | `docs-drift` failed with /api/openapi\.yaml \(API contract\) changed, but docs/api/\* did not/ | 1 |
 | oasdiff | `just contracts <base>` | ok | `api-breaking` failed with /api-path-removed-without-deprecation[^\n]*\n\s*in API GET /api/v1/zz-canaries/ | 1 |
-| coverage-floor | `just test-integration && just coverage` | ok | `coverage` failed with /internal/domain: [0-9.]+% is under its 90% floor/ | 17 |
-| coverage-drop | `just test-integration && just coverage <base>` | ok | `coverage` failed with /internal/api: [0-9.]+% dropped from [0-9.]+% at the base/ | 34 |
-| secrets | `just secrets` | ok | `secrets` failed with /leaks found/ | 1 |
+| coverage-floor | `just test-integration && just coverage` | ok | `coverage` failed with /internal/domain: [0-9.]+% is under its 90% floor/ | 15 |
+| coverage-drop | `just test-integration && just coverage <base>` | ok | `coverage` failed with /internal/api: [0-9.]+% dropped from [0-9.]+% at the base/ | 31 |
+| secrets | `just secrets` | ok | `secrets` failed with /leaks found: [1-9]/ | 1 |
+
+Earlier full runs: 20/20 on e504c67 (before `coverage-drop`), 22/22 on
+26f42e6, and the round-3 reviewer's 22/22 on 576ec08.
 
 A first run (on d2c7f11) found one canary defect, not a guardrail defect:
 the Go function-size canary wrote an 81-line function counting signature
@@ -66,7 +68,7 @@ project.
 
 ## CI
 
-Run 48632594049 on 26f42e6: check, integration, e2e, security, contracts,
+Run 48643112362 on 576ec08: check, integration, e2e, security, contracts,
 verify all green.
 
 ## Coverage at the gate (just test-integration && just coverage)
@@ -84,7 +86,7 @@ gate already matches the clean output (`vacuous()`, tested in
 `scripts/test_canaries.py`). Re-run with every gate's control (the vacuity
 check covers all 17 messages) plus the changed and coverage canaries:
 
-Canary run on `aa1136cb9090` (2026-12-10 20:42 UTC).
+Canary run on `aa1136cb9090` plus the uncommitted round-2 fix (the clone mirrors the working tree) (2026-12-10 20:42 UTC).
 
 | Canary | Gate | Result | Detail | Seconds |
 | --- | --- | --- | --- | --- |
