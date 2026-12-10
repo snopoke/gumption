@@ -11,7 +11,7 @@ default:
     @just --list
 
 # Run every verification step. Must stay green on main.
-check: harness web-deps gen-check fmt-check build vet lint lint-canaries arch arch-canaries test web-check
+check: harness web-deps gen-check fmt-check build vet lint lint-canaries arch arch-canaries contract-canaries test web-check
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
@@ -138,6 +138,28 @@ test-integration:
 # against that commit, which is measured in a temporary worktree.
 coverage base="":
     python3 scripts/coverage.py check .coverage/integration.out {{ if base != "" { "--base-ref " + quote(base) } else { "" } }}
+
+# Contract checks against a base commit (default: $BASE_SHA, else the merge
+# base with origin/main; CI passes the PR's base): no breaking change to the
+# versioned API, and no contract change without its docs page. They need the
+# base commit in the clone, so CI runs them in their own job and `just check`
+# runs only their canaries. docs/dev/ci.md -> Contract checks.
+contracts base="": (api-breaking base) (docs-drift base)
+
+# oasdiff: fail on a breaking change under /api/vN or /ingest/vN in
+# api/openapi.yaml (docs/design.md -> API design).
+api-breaking base="":
+    python3 scripts/api_breaking.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
+
+# Fail when the API spec, the event schema, a plugin's config schema or the
+# config struct changes without its docs page (Mechanical guardrails 10).
+docs-drift base="":
+    python3 scripts/docs_drift.py {{ if base != "" { "--base " + quote(base) } else { "" } }}
+
+# Prove both contract checks still fail on a breaking change and on an
+# undocumented contract change, in throwaway git repositories.
+contract-canaries:
+    python3 scripts/contract_canaries.py
 
 # Security scans (docs/design.md -> Mechanical guardrails 8): committed
 # secrets, known-vulnerable Go code, and high or critical npm advisories.
