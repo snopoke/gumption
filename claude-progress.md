@@ -12,7 +12,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
 - Databases (m0-008, merged in PR #31): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker; not in `just check`, run by CI's `integration` job). In a cloud sandbox, start Docker with `dockerd &` first.
-- Features passing: 13 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011, m0-009 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32, #35). m0-010 in progress on PR #38.
+- Features passing: 14 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011, m0-009 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32, #35). m0-010 passing on PR #38 (review Accept), waiting on the owner's merge (touches `.github/workflows/ci.yml`).
 - Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check`; CI's `e2e` job runs it.
 - `gumption sim` (m0-011, PR #32): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
 - Contract checks (m0-010, PR #38): `just contracts [base]` = `api-breaking` (oasdiff, pinned in `mise.toml`) + `docs-drift`, against `$BASE_SHA` or the merge base with `origin/main`; CI job `contracts`. `just contract-canaries` is in `just check`. Docs: `docs/dev/ci.md` → Contract checks.
@@ -20,21 +20,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Current blocker: none.
 
 ## Session Log
-
-### Session 015
-
-- Date: 2026-12-09
-- Goal: the owner asked to resolve PR #29's conflicts. #29 was a second m0-006 (and D-011) built in parallel with #28, which had merged, and m0-007 (#30) had merged on top.
-- Completed (branch `claude/m0-006-1796789915`, PR #29):
-  - The owner chose "take main, port extras". Main was merged in and all 24 conflicts were resolved to main's version. The duplicate `internal/api/httpapi` and `internal/api/gen/oapi-codegen.yaml` were removed, as were four auto-merged hunks that were redundant with main or would break it. After the merge commit the tree was identical to `origin/main`.
-  - Ported the one gap main lacked: `scripts/gen_check.py` reports `claims:` for a Go file outside `GENERATED_DIRS` whose header (as `check_nolint.is_generated` reads it) says it is generated. golangci-lint skips such files. This was the Session 006 risk. 4 new tests in `scripts/test_gen_check.py`.
-  - Not ported, because main already covers them: #29's contract-test cases (main validates the spec with kin-openapi and checks permissions, the prefix, problem responses and default security) and `nosniff` (main's `internal/api/server/problem.go`).
-- Verification run: `./init.sh` exit 0 on the merged tree. Canary: a hand-written `cmd/gumption/sneaky.go` with the header made `just gen-check` fail with `claims: cmd/gumption/sneaky.go ...`; removed.
-- Lesson for agents: two builder sessions took the same feature (m0-006) at the same time. Before starting, check open PRs and branches for the feature as well as `feature_list.json` on `main`; an `owner` set only on an unmerged branch is invisible to a session started from `main`.
-- Review round 3 (73df3c2) was **Revise**: a header after a leading `/* ... */` escaped, because `check_nolint.is_generated` stops at block comments while `go/ast.IsGenerated` and golangci-lint do not. The owner merged #29 at 73df3c2 before the fix was pushed, so the fix went in a follow-up PR: gen_check's own looser `claims_generated` (any "Code generated ... DO NOT EDIT" line before `package` counts), and tests for block comments, CRLF, same-prefix directories and non-Go files.
-- #33 (that follow-up) was merged on the owner's request before its review came back. The verdict was **Block**: the new reader split lines with `str.splitlines()`, so a `package x` hidden after U+2028, `\x85`, `\f`, `\v`, `\x1c` or a lone `\r` inside a `//` comment ended its scan early, while Go read the whole line as one comment and still treated the file as generated. The old reader caught those cases, so this was a regression. Fixed in a further PR: gen-check now asks Go itself (`go/ast.IsGenerated` via `go run` of a stdlib-only helper), and a comment-aware Python reader that splits on `\n` only acts as a second opinion. Either one fails the check. Each bypass has a test that fails on the #33 code.
-- Lesson for agents: when a Python check mirrors a Go rule, ask Go. `check_nolint.py:99-100` already warned about `splitlines()`.
-- Next best step: m0-008 (Session 016).
 
 ### Session 016
 
@@ -128,4 +113,14 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 3: **Revise** (Correctness 1). Renaming `GUMPTION_INGEST_KEY` in `cmd/gumption/sim.go` passed docs drift because the existing env keys were not covered. Fixed with a content-based rule: when the set of `GUMPTION_*` literals in non-test Go code differs from the base, a changed Markdown line must name each added or removed key (tests and a canary). The "None yet." gotcha lines were also removed.
 - Review round 4: **Revise** (Correctness 1). Any Markdown line naming a key satisfied the env-key rule, including `claude-progress.md`, which every PR edits. Fixed after the round: only `README.md` and `docs/**/*.md` count, minus the record directories (progress, evidence, decisions, adr, harness, features). A test and the canary now name the key in the progress log and require exit 1. Also: oasdiff exit codes other than 1 are reported as "could not compare" rather than "breaks".
 - Stopped after 4 review rounds without Accept, as the builder brief requires. The round-4 fix is pushed but not reviewed. m0-010 stays `in_progress` and PR #38 stays a draft.
+- Next best step: see `session-handoff.md`.
+
+### Session 020
+
+- Date: 2026-12-10
+- Goal: resume m0-010 (scheduled builder run). Overlap guard: draft PR #38 idle 3h+ (last commit 10:55 UTC), handoff said run review round 5; resumed on its branch `sk/awesome-euler-al39vb`.
+- Startup: no open decisions or `needs-human` issues; `./init.sh` exit 0 on d330a23; CI run 48530115036 green on all 6 jobs.
+- Review round 5 (fresh subagent) on d330a23: **Accept**, all rows 2. It reproduced the round-4 scenario (key named only in record files exits 1; a `docs/sim.md` line makes it exit 0), re-ran oasdiff canaries in a throwaway clone, and confirmed reverting the round-4 fix turns the canaries red.
+- Completed: m0-010 set to `passing` with evidence pointing at d330a23 and run 48530115036. PR #38 marked ready; the owner merges it (`.github/workflows/ci.yml`).
+- Reviewer optional notes not taken (false positives only, never a missed key): `git grep -o` makes `MYGUMPTION_FOO` count as `GUMPTION_FOO`; a key named only in a Go comment counts. README line-length nit left.
 - Next best step: see `session-handoff.md`.
