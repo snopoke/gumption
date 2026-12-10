@@ -459,7 +459,7 @@
         "docs/harness/quality-document.md first grades (2026-12-10)",
         "CI run 48621804704 green on e504c67"
       ],
-      "notes": "Web size limits added (ESLint max-lines 500, max-lines-per-function 80). Contracts, coverage and secrets are proven against the gate CI runs for them (just check cannot run them: base commit, Docker, network). Not covered: guardrail 7 (no benchmarks yet), guardrail 4 SDK fixtures (no SDK yet)."
+      "notes": "Web size limits added (ESLint max-lines 500, max-lines-per-function 80). Contracts, coverage and secrets are proven against the gate CI runs them in, not `just check` (default of D-012, which asks whether design.md or just check changes). Guardrails without a canary and where they are proven: docs/dev/ci.md -> Guardrail canaries (4 fixtures, 5, 7, 8 govulncheck/npm audit). D-013: ADR 0002/0003 acceptance."
     },
     {
       "id": "m1-001",

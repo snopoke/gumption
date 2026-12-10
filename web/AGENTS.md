@@ -39,7 +39,10 @@ shadcn/ui (new-york, zinc) copied into `src/components/ui/` as code we own.
 - No `any`, no non-null assertions, no inline `eslint-disable`
   (`noInlineConfig`); `strict`, `noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes` (tsconfig.app.json).
-- `scripts/lint-canaries.mjs` proves every rule above fires (19 cases: ESLint,
+- Size limits (design guardrail 9, as for Go): files over 500 lines
+  (`max-lines`) and functions over 80 lines (`max-lines-per-function`, from
+  the signature to the closing brace) fail ESLint; every line counts.
+- `scripts/lint-canaries.mjs` proves every rule above fires (21 cases: ESLint,
   dependency-cruiser, and `tsc` for `strict`, `noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes`); a changed rule changes its canary. ESLint is
   syntactic: an alias (`const w = window; w.fetch()`) or `Reflect.get` is

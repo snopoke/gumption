@@ -19,8 +19,9 @@ never modified). The canary changes files, commits them, and runs its gate:
   generated code, tests, web lint and types);
 - `just contracts <base>` for the contract checks (oasdiff and docs drift),
   with the commit before the canary's change as the base, as CI does;
-- `just test-integration && just coverage` for the coverage floors (needs
-  Docker, as CI's `integration` job does);
+- `just test-integration && just coverage [<base>]` for the coverage floors
+  and, with the base, "coverage may not drop" (needs Docker, as CI's
+  `integration` job does);
 - `just secrets` for gitleaks (needs the real history: .gitleaksignore pins
   findings by commit).
 
@@ -60,6 +61,7 @@ GATES = {
     "check": "just check",
     "contracts": "just contracts {base}",
     "coverage": "just test-integration && just coverage",
+    "coverage-base": "just test-integration && just coverage {base}",
     "secrets": "just secrets",
 }
 
@@ -232,6 +234,11 @@ CANARIES = (
            remove_endpoint, setup=add_endpoint),
     Canary("coverage-floor", "6 coverage floors", "coverage", "coverage", r"internal/domain: [0-9.]+% is under its 90% floor",
            write("internal/domain/zz_canary.go", go_untested(2000))),
+    Canary("coverage-drop", "6 coverage floors", "coverage-base", "coverage",
+           r"internal/api: [0-9.]+% dropped from [0-9.]+% at the base",
+           write("internal/api/server/zz_canary.go",
+                 "package server\n\n// ZzCanary is never tested.\nfunc ZzCanary(n int) int {\n"
+                 "\tn++\n\tn *= 2\n\tn--\n\treturn n\n}\n")),
     Canary("secrets", "8 security", "secrets", "secrets", r"leaks found", secret_file),
 )
 

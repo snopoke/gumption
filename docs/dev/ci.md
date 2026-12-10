@@ -141,7 +141,7 @@ committed in the clone), commits one violation, and runs the gate:
 | --- | --- |
 | `just check` | `go-lint`, `go-file-size`, `go-func-size` (`lint`); `gofmt` (`fmt-check`); `go-import-rule` (`arch`); `generated-drift` (`gen-check`); `permission-test` (`test`: an operation without `x-permission`, regenerated); `web-lint`, `web-file-size`, `web-func-size`, `web-import-rule` (`web-lint`); `web-types` (`web-typecheck`) |
 | `just contracts <base>` | `docs-drift` (an API change without a `docs/api/` change); `oasdiff` (a versioned endpoint removed; the base adds it) |
-| `just test-integration && just coverage` | `coverage-floor` (2,000 untested statements in `internal/domain`) |
+| `just test-integration && just coverage [<base>]` | `coverage-floor` (2,000 untested statements in `internal/domain`); `coverage-drop` (4 untested statements in `internal/api`, still above its floor, measured against the base) |
 | `just secrets` | `secrets` (a committed, freshly generated GitHub token) |
 
 A canary passes only when its gate exits non-zero, just reports the expected
@@ -155,7 +155,15 @@ of `just check` or CI; run it after changing a gate's wiring (the justfile,
 a check script, a lint config) and at each milestone gate. The M0 run is in
 [`docs/evidence/m0-012/`](../evidence/m0-012/).
 
-Not covered yet: guardrail 7 (performance gates) has no benchmark suite
-until its feature lands, and the event-schema fixture test of guardrail 4
-waits on the first released SDK. Each feature that adds a guardrail adds its
-canary here.
+Guardrails without an end-to-end canary, and where they are proven instead:
+
+| Guardrail | Proven by |
+| --- | --- |
+| 4: event-schema compatibility against recorded fixtures | `internal/domain/fixtures_test.go` and `internal/ingest/schema_agreement_test.go` run in `just test`; no canary breaks them. The SDK-version fixtures wait on the first released SDK. |
+| 5: integration and Playwright tests | CI's `integration` and `e2e` jobs; the m0-009 red PR showed a failing job blocks `verify`. |
+| 7: performance gates | Not built (no benchmark suite yet). |
+| 8: govulncheck, npm audit | CI's `security` job; no canary (it would need a known-vulnerable dependency and the network). |
+
+Whether every guardrail must run in `just check`, as `docs/design.md` says,
+is open as D-012 in `DECISIONS.md`; until the owner answers, the split
+above stays. Each feature that adds a guardrail adds its canary here.

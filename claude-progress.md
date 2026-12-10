@@ -16,8 +16,8 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check`; CI's `e2e` job runs it.
 - `gumption sim` (m0-011, PR #32): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
 - Contract checks (m0-010, PR #38): `just contracts [base]` = `api-breaking` (oasdiff, pinned in `mise.toml`) + `docs-drift`, against `$BASE_SHA` or the merge base with `origin/main`; CI job `contracts`. `just contract-canaries` is in `just check`. Docs: `docs/dev/ci.md` → Contract checks.
-- Guardrail canaries (m0-012, PR #39): `just canaries` proves each guardrail fails its real gate (16 canaries + 4 controls, ~22 min, needs Docker; not in `just check` or CI). Docs: `docs/dev/ci.md` -> Guardrail canaries.
-- Open human decisions: none.
+- Guardrail canaries (m0-012, PR #39): `just canaries` proves each guardrail fails its real gate (17 canaries + 5 controls, ~22 min, needs Docker; not in `just check` or CI). Docs: `docs/dev/ci.md` -> Guardrail canaries.
+- Open human decisions: D-012 (which guardrails `just check` runs, #40), D-013 (accept ADR 0002/0003, #41). Defaults keep current behaviour.
 - Current blocker: none.
 
 ## Session Log
@@ -106,11 +106,11 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Date: 2026-12-10
 - Goal: m0-012 "M0 exit gate: every guardrail proven on a sample module" (scheduled builder; no open PRs, PR #38 merged).
 - Completed (branch `sk/awesome-euler-75avwo`, PR #39):
-  - `scripts/canaries.py` + `just canaries`: 16 canaries, each committed to a `git clone --shared` of HEAD plus the working tree, run through the real gate (`just check`, `just contracts <base>`, `just test-integration && just coverage`, `just secrets`); a canary passes only if just names the expected recipe as failed and the output matches the guardrail's message; each gate's control on the unmodified clone must pass. `scripts/test_canaries.py` (in `just harness`).
+  - `scripts/canaries.py` + `just canaries`: 17 canaries, each committed to a `git clone --shared` of HEAD plus the working tree, run through the real gate (`just check`, `just contracts <base>`, `just test-integration && just coverage`, `just secrets`); a canary passes only if just names the expected recipe as failed and the output matches the guardrail's message; each gate's control on the unmodified clone must pass. `scripts/test_canaries.py` (in `just harness`).
   - Web size limits (from the m0-007 review): ESLint `max-lines` 500, `max-lines-per-function` 80, two new web lint canaries.
   - First real grades in `docs/harness/quality-document.md`; `docs/dev/ci.md` -> Guardrail canaries; `docs/evidence/m0-012/`.
 - Agent decisions:
-  - Guardrails outside `just check` (contracts, coverage, secrets) are proven against the gate CI runs for them, not `just check`: `just check` cannot run them (base commit, Docker, network). The verification step says "asserts `just check` fails"; this is the substitution, noted here and in the evidence.
+  - Guardrails outside `just check` (contracts, coverage, secrets) are proven against the gate CI runs them in, not `just check` (today they are CI-only jobs; coverage needs Docker). The verification step says "asserts `just check` fails"; this is the substitution. Whether design.md or `just check` should change is D-012 (#40); the default keeps the split.
   - `just canaries` is not in `just check` or CI (about 22 minutes, Docker). Run it after changing a gate's wiring and at each milestone gate.
   - Canaries clone with `git clone --shared` (not a copy) so gitleaks sees the real history: `.gitleaksignore` pins findings by commit.
 - Verification run: `just canaries` 20/20 ok on e504c67 (`docs/evidence/m0-012/verification.md`); CI run 48621804704 green.

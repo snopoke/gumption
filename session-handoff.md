@@ -2,14 +2,14 @@
 
 ## Verified Now
 
-- What is currently working: m0-012 (M0 exit gate) on PR #39, branch `sk/awesome-euler-75avwo`. `just canaries` 20/20 ok (16 canaries, 4 controls) on e504c67; CI run 48621804704 green. Review status: see the PR description and m0-012's `status` in `feature_list.json`.
+- What is currently working: m0-012 (M0 exit gate) on PR #39, branch `sk/awesome-euler-75avwo`. `just canaries` 20/20 ok (17 canaries, 5 controls) on e504c67; CI run 48621804704 green. Review status: see the PR description and m0-012's `status` in `feature_list.json`.
 - What verification actually ran: `just canaries --report` (table in `docs/evidence/m0-012/verification.md`), `just web-lint-canaries` (21 cases), `just harness` (incl. `scripts/test_canaries.py`), `just test-integration && just coverage`, `./init.sh`.
 
 ## Changed This Session
 
 - Code or behavior added: `scripts/canaries.py`, `just canaries`; ESLint `max-lines` / `max-lines-per-function` for web/ (+2 web lint canaries).
 - Infrastructure or harness changes: first real grades in `docs/harness/quality-document.md`; `docs/dev/ci.md` -> Guardrail canaries.
-- Decisions: contracts, coverage and secrets canaries run against the gate CI uses for them (not `just check`, which cannot run them). `just canaries` is not in CI (22 min, Docker).
+- Decisions: D-012 (#40, which guardrails `just check` runs; default: current split) and D-013 (#41, accept ADR 0002/0003; default: build as if accepted) opened. `just canaries` is not in CI (~25 min, Docker).
 
 ## Broken Or Unverified
 
@@ -21,7 +21,7 @@
 
 ## Next Best Step
 
-- After #39 merges, M0 is complete (archived to `docs/features/M0.json`). Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose `depends_on` are all `passing` (M1 starts with m1-001).
+- On the reviewer's Accept, this PR sets m0-012 `passing`, records the M0 rubric verdict in `claude-progress.md`, and archives M0 to `docs/features/M0.json`; the owner's merge of #39 confirms the M0 gate (D-006). Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose `depends_on` are all `passing` (M1 starts with m1-001).
 - What must not change: `docs/design.md`, the coverage floors, the lint limits, unless the owner approves.
 
 ## Commands
