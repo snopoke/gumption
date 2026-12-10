@@ -397,11 +397,11 @@
       "evidence": [
         "PR https://github.com/snopoke/gumption/pull/38; CI job `contracts` green on 6d22e0a (run 48525397712)",
         "`just api-breaking` vs main exit 0; manual canary (/api/v1 param made required) exit 1. docs/evidence/m0-010/verification.md",
-        "scripts/test_contract_checks.py: 34 tests (ResolveBase, Rules, DocsDrift, ApiBreaking incl. .oasdiff.yaml/OASDIFF_CONFIG isolation, Canaries) pass in `just harness`",
+        "scripts/test_contract_checks.py: 35 tests (ResolveBase, Rules, DocsDrift, ApiBreaking incl. .oasdiff.yaml/OASDIFF_CONFIG isolation, Canaries) pass in `just harness`",
         "`just contract-canaries` (in `just check`): 21 cases (4 breaking + 3 controls; 6 drift cases + 1 env-key rename, each without/with docs); manual drift canaries exit 1/0 in verification.md",
         "`just check` exit 0 on 6d22e0a"
       ],
-      "notes": "Base = PR base until a release exists; switch to the last release with the release feature. Contract paths for plugin and config schemas are fixed by convention (docs/dev/ci.md -> Contract checks); a feature that adds a contract elsewhere adds a RULES entry."
+      "notes": "Base = PR base until a release exists; switch to the last release with the release feature. Contract paths for plugin and config schemas are fixed by convention (docs/dev/ci.md -> Contract checks); a feature that adds a contract elsewhere adds a RULES entry. Review: 4 rounds, all Revise (last on 91766f3); round 4 fix pushed unreviewed; next session runs review round 5 before passing."
     },
     {
       "id": "m0-011",

@@ -72,12 +72,14 @@ A base that cannot be found fails the job; it never passes silently.
   | Event protocol | `schema/event.vN.json` | `docs/protocol/event-vN.md` |
   | Plugin configuration schema | `plugins/<port>/<name>/config.go`, `config_*.go` | `docs/plugins/<port>/<name>.md` |
   | Configuration keys | `internal/platform/config.go`, `config_*.go`, `internal/platform/config/**.go` | `docs/configuration.md` |
-  | Environment keys | a `GUMPTION_*` key added to or removed from non-test Go code (compared as the set of keys at the base and now) | a changed line of any Markdown page that names that key |
+  | Environment keys | a `GUMPTION_*` key added to or removed from non-test Go code (compared as the set of keys at the base and now) | a changed line that names that key in `README.md` or a page under `docs/`, except the records (`docs/progress/`, `docs/evidence/`, `docs/decisions/`, `docs/adr/`, `docs/harness/`, `docs/features/`) |
 
   The environment-key rule covers keys read with `os.Getenv` before the
   config struct exists (`GUMPTION_POSTGRES_DSN`, `GUMPTION_CLICKHOUSE_DSN`,
   `GUMPTION_INGEST_KEY` today). A rename counts as one removal and one
-  addition; moving a key between files changes nothing.
+  addition; moving a key between files changes nothing. Command-line flags
+  are not configuration keys (design: the YAML file plus `GUMPTION_*`
+  variables) and are not checked.
 
   A plugin declares its configuration struct in `config.go` (or `config_*.go`)
   of its package, and the configuration struct lives in those

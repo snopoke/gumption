@@ -227,6 +227,20 @@ class DocsDrift(TempRepo):
         self.write("docs/x.md", "Set `GUMPTION_NEW_KEY`.\n")
         self.assertEqual(quiet(lambda: docs_drift.check(self.root, "HEAD"))[0], 0)
 
+    def test_bookkeeping_does_not_cover_a_key(self):
+        records = ("claude-progress.md", "session-handoff.md", "DECISIONS.md", "cmd/x/AGENTS.md",
+                   "docs/progress/2026-12.md", "docs/evidence/m0-010/verification.md",
+                   "docs/decisions/archive.md", "docs/adr/0009-x.md", "docs/harness/README.md")
+        self.commit({"cmd/x/main.go": self.GO.format(key="GUMPTION_OLD_KEY"),
+                     **{path: "x\n" for path in records}})
+        self.write("cmd/x/main.go", self.GO.format(key="GUMPTION_NEW_KEY"))
+        for path in records:
+            self.write(path, "Renamed GUMPTION_OLD_KEY to GUMPTION_NEW_KEY.\n")
+        self.assertEqual(quiet(lambda: docs_drift.check(self.root, "HEAD"))[0], 1)
+        self.write("README.md", "Set GUMPTION_NEW_KEY (was GUMPTION_OLD_KEY).\n")
+        self.git("add", "-N", "README.md")
+        self.assertEqual(quiet(lambda: docs_drift.check(self.root, "HEAD"))[0], 0)
+
     def test_unrelated_docs_change_does_not_cover_a_key(self):
         self.commit({"cmd/x/main.go": "package main\n", "docs/x.md": "a\n"})
         self.write("cmd/x/main.go", self.GO.format(key="GUMPTION_NEW_KEY"))

@@ -85,6 +85,13 @@ def check(project: Path, base_ref: str | None) -> int:
             print(output)
         return 0
     print(output, file=sys.stderr)
+    if result.returncode != 1:
+        print(
+            f"api-breaking: oasdiff could not compare the specs (exit {result.returncode}); "
+            f"is {SPEC} valid OpenAPI?",
+            file=sys.stderr,
+        )
+        return 1
     print(
         f"api-breaking: {SPEC} breaks the versioned API against {base[:12]} (above). "
         "Make the change compatible, or add it under a new version prefix "

@@ -201,8 +201,11 @@ def env_key_canaries() -> list[str]:
             repo = Repo(Path(tmp), {
                 "cmd/gumption/main.go": ENV_GO.format(key="GUMPTION_CANARY_DSN"),
                 "docs/canary.md": "Set `GUMPTION_CANARY_DSN`.\n",
+                "claude-progress.md": "log\n",
             })
             repo.write("cmd/gumption/main.go", ENV_GO.format(key="GUMPTION_CANARY_URL"))
+            # The progress log names both keys; only a docs page may count.
+            repo.write("claude-progress.md", "Renamed GUMPTION_CANARY_DSN to GUMPTION_CANARY_URL.\n")
             if with_docs:
                 repo.write("docs/canary.md", "Set `GUMPTION_CANARY_URL`.\n")
             code, output = quietly(lambda: docs_drift.check(repo.root, "HEAD"))

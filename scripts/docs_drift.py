@@ -21,10 +21,10 @@ Where the contracts live (docs/dev/ci.md -> Contract checks has the same table):
 - configuration keys: the config struct in internal/platform/config.go,
   internal/platform/config_*.go or internal/platform/config/ ->
   docs/configuration.md.
-
 - environment configuration keys: a `GUMPTION_*` literal in non-test Go
   code. When the set of these keys differs from the base (a key added,
-  removed or renamed), a changed line of some Markdown page must name each
+  removed or renamed), a changed line of a user docs page (DOCS_PAGES:
+  README.md and docs/**/*.md, minus the records in NOT_DOCS) must name each
   added or removed key. This covers the keys that exist before the config
   struct (m1-001), such as GUMPTION_POSTGRES_DSN, wherever they are read.
 
@@ -132,9 +132,22 @@ def env_keys_at(project: Path, base: str | None) -> set[str]:
     return keys
 
 
+# Pages that document the product for its users and operators.
+DOCS_PAGES = (":(glob)README.md", ":(glob)docs/**/*.md")
+# Records, not docs: every PR edits the bookkeeping, and a progress note that
+# names a renamed key must not stand in for the page that documents it.
+NOT_DOCS = tuple(
+    f":(glob,exclude){path}"
+    for path in ("docs/progress/**", "docs/evidence/**", "docs/decisions/**", "docs/adr/**",
+                 "docs/harness/**", "docs/features/**")
+)
+
+
 def docs_lines(project: Path, base: str) -> str:
-    """Added and removed lines of every changed Markdown file."""
-    result = contract_base.git(project, "diff", "-U0", "--no-renames", base, "--", "*.md")
+    """Added and removed lines of every changed user docs page."""
+    result = contract_base.git(
+        project, "diff", "-U0", "--no-renames", base, "--", *DOCS_PAGES, *NOT_DOCS
+    )
     if result.returncode != 0:
         raise contract_base.BaseError(f"git diff against {base} failed: {result.stderr.strip()}")
     return "\n".join(
@@ -152,7 +165,7 @@ def env_key_drift(before: set[str], after: set[str], docs: str) -> list[str]:
             how = "added to" if key in after else "removed from"
             problems.append(
                 f"configuration key {key} was {how} the Go code, but no changed line of a "
-                "Markdown page names it"
+                "docs page (README.md, docs/) names it"
             )
     return problems
 

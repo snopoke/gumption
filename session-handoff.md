@@ -2,8 +2,8 @@
 
 ## Verified Now
 
-- What is currently working: m0-010 (breaking-change and docs-drift checks) is built on PR #38 (branch `sk/awesome-euler-al39vb`) and waits on the reviewer's verdict. m0-009 (CI) is merged (PR #35).
-- What verification actually ran: `just check` exit 0 (it now includes `just contract-canaries`, 21 cases); `scripts/test_contract_checks.py` (34 tests); `just contracts` against main exit 0; manual canaries in a temp worktree (breaking change exit 1, undocumented spec and config changes exit 1, documented spec change exit 0); CI job `contracts` green. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
+- What is currently working: m0-010 (breaking-change and docs-drift checks) is built on draft PR #38 (branch `sk/awesome-euler-al39vb`). Four review rounds were all **Revise**: (1) doc pointers, (2) bookkeeping, (3) env keys not covered, (4) progress-log lines counted as docs. Each was fixed. The builder stopped after round 4, as its brief requires, so the round-4 fix has not been reviewed. m0-009 (CI) is merged (PR #35).
+- What verification actually ran: `just check` exit 0 (it now includes `just contract-canaries`, 21 cases); `scripts/test_contract_checks.py` (35 tests); `just contracts` against main exit 0; manual canaries in a temp worktree (breaking change exit 1, undocumented spec and config changes exit 1, documented spec change exit 0); CI job `contracts` green. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
 
 ## Changed This Session
 
@@ -24,7 +24,7 @@
 
 ## Next Best Step
 
-- If PR #38 has the reviewer's Accept and green CI, it waits on the owner's merge (CODEOWNERS: `.github/workflows/ci.yml`).
+- Resume PR #38: run review round 5 with a fresh reviewer on the head commit. On Accept, set m0-010 to `passing`, point its evidence at the final head and its CI run (the current evidence cites run 48525397712 on 6d22e0a), mark the PR ready, and leave it for the owner to merge (CODEOWNERS: `.github/workflows/ci.yml`). Reviewer optional notes not yet taken: deleting a docs page counts as touching it (intended, and tested); a `GUMPTION_` key built from parts is invisible to the env-key rule.
 - Next ready feature after m0-010 merges: m0-012 (M0 exit gate) once its dependencies pass; otherwise the lowest-priority ready feature in `feature_list.json`.
 - What must not change: `docs/design.md`, the coverage floors, the lint limits, unless the owner approves.
 
