@@ -439,8 +439,8 @@
       "area": "gate",
       "title": "M0 exit gate: every guardrail proven on a sample module",
       "user_visible_behavior": "`just check` runs every guardrail, and each guardrail has a recorded canary that proves it fails when violated.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-75avwo",
       "depends_on": [
         "m0-010",
         "m0-011"
