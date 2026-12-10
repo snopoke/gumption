@@ -5,13 +5,98 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  # A new push to a PR cancels its older run; runs on main always finish.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  verify:
+  # The standard path every agent runs: installs the toolchain and runs
+  # `just check` (harness, gen-check, fmt, build, vet, lint, arch, canaries,
+  # unit tests, web checks).
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       # Installs the toolchain pinned in mise.toml (Go, Node, Python, just,
-      # golangci-lint), so CI matches local and agent runs exactly.
+      # golangci-lint, gitleaks, ...), so CI matches local and agent runs.
       - uses: jdx/mise-action@v5
       - name: Standard startup and verification path
         run: ./init.sh
+
+  # Integration tests against real PostgreSQL and ClickHouse (testcontainers,
+  # Docker is on the runner), then the coverage floors per module and, on a
+  # PR, no drop against the base commit (measured in a worktree here).
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5
+      - name: Integration tests with coverage
+        run: just test-integration
+      - name: Coverage floors and no drop against the base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: just coverage "${BASE_SHA:-}"
+      - name: Keep the coverage profile
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: .coverage/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  # Playwright smoke test against the real binary, in light and dark mode.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v5
+      - name: Install web dependencies
+        run: just web-deps
+      - name: Install Chromium for Playwright
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: Smoke test
+        run: just e2e
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: web/test-results/
+          if-no-files-found: ignore
+
+  # Secrets in the git history (gitleaks, full history), known-vulnerable Go
+  # code (govulncheck), npm advisories of high or critical severity.
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5
+      - name: Security scans
+        run: just security
+
+  # The one required status check on main (the "main require pr" ruleset).
+  # It passes only when every job above passed, so adding a job here needs no
+  # change to the repository settings.
+  verify:
+    if: always()
+    needs: [check, integration, e2e, security]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null

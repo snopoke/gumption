@@ -11,38 +11,14 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Standard startup path: `./init.sh` (needs mise; installs the toolchain pinned in `mise.toml`)
 - Product name: Gumption (binary `gumption`, module `github.com/snopoke/gumption`, repo `snopoke/gumption`, renamed by the owner 2026-11-26).
 - Standard verification path: `./scripts/verify.sh` → `mise exec -- just check` (harness, gen-check, gofmt, go build, vet, lint (incl. lint_constraints), lint-canaries, arch, arch-canaries, test)
-- Databases (m0-008, merged in PR #31): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker, not in `just check` or CI until m0-009). In a cloud sandbox, start Docker with `dockerd &` first.
-- Features passing: 12 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32).
-- Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check` until CI installs a browser (m0-009).
+- Databases (m0-008, merged in PR #31): `just db-up` (compose.yaml: PostgreSQL 18, ClickHouse 25.8 low-memory), `just migrate` (`gumption migrate`, goose behind a PostgreSQL advisory lock), sqlc in `just gen`, `just test-integration` (testcontainers; needs Docker; not in `just check`, run by CI's `integration` job once PR #35 merges). In a cloud sandbox, start Docker with `dockerd &` first.
+- Features passing: 13 / 58 (m0-001, m0-002, m0-013, m0-003, m0-014, m0-004, m0-015, m0-005, m0-006, m0-007, m0-008, m0-011 merged in PRs #13, #20, #21, #23, #24, #25, #26, #27, #28, #30, #31, #32; m0-009 passing on PR #35, waiting on the owner's merge).
+- Web: `just check` now also runs `just web-deps` (npm ci when the lockfile changed) and `just web-check` (tsc, ESLint + dependency-cruiser, web lint canaries, Vitest, vite build). `just e2e` (Playwright smoke against the real binary) is not in `just check`; CI's `e2e` job runs it once PR #35 merges.
 - `gumption sim` (m0-011, PR #32): synthetic protocol-v1 events to stdout, a file, or an ingest URL; package `cmd/gumption/sim`; docs in `docs/sim.md`.
 - Open human decisions: none.
 - Current blocker: none.
 
 ## Session Log
-
-### Session 013
-
-- Date: 2026-12-09
-- Goal: apply the owner's D-011 answer; m0-006 "OpenAPI skeleton with generated server and drift check".
-- D-011 answered "C" by the owner on #22: every module may import the `platform` port, every module but `platform` the `domain` port. Applied: each "May import" cell of `docs/design.md` names them (and a sentence above the table), `.go-arch-lint.yml` lists them, `scripts/arch_canaries.py` reads named modules in the `api` cell (3 new tests), ADR 0002 and the module `AGENTS.md` files updated. Canary now predicts 1841 forbidden imports (was 1901).
-- Completed (branch `claude/m0-006-1796775594`):
-  - `api/openapi.yaml` (3.1): `GET /healthz`, `GET /readyz`; `Problem` (RFC 9457), `ReadinessProblem` (allOf), `PageInfo`, `Timestamp`, `DurationMs`; parameters `Project`, `Cursor`, `Limit`; security schemes `sessionCookie` and `bearerToken`, required by default.
-  - `just gen`: oapi-codegen v2.9.0 (strict server, std-http-server), pinned with a `tool` directive in `go.mod`; output `internal/api/gen/server.gen.go`.
-  - `just gen-check` (in `just check`): `scripts/gen_check.py` copies the working tree to a temp dir, runs `just gen` there and compares the generated directories both ways (stale, missing, extra). Tests: `scripts/test_gen_check.py`.
-  - `internal/api/server`: `New(Options)` implements the strict interface; `/readyz` runs `api.ReadinessCheck`s (port, `internal/api/port.go`) with a per-check timeout; every error the server writes (404, 405, decode 400, handler 500) is problem+json.
-  - `internal/api/contract_test.go`: valid 3.1, x-permission on every operation, `/api/v1`/`/ingest/v1` prefixes, problem+json error responses, shared components, authenticated by default. `internal/api/server` tests validate real responses against the spec with kin-openapi's `openapi3filter`.
-  - `gumption serve [--listen ADDR]` (default `:8080`), `docs/api/conventions.md`, README, `internal/api/AGENTS.md`.
-- Agent decisions:
-  - Probes stay at the root (`/healthz`, `/readyz`), outside `/api/v1`; every other path must be versioned.
-  - `x-permission` grammar: `public` or `<resource>:<action>`. `public` if and only if `security: []`; the action list comes with identity (M1).
-  - The drift check regenerates on a copy instead of `git diff` after regenerating in place, so it never clobbers uncommitted work and also catches extra files.
-  - No graceful shutdown in `serve`: it needs a goroutine, and naked `go` is only allowed in `internal/platform`, which has no supervisor yet. Add one with the first long-running worker.
-  - Readiness failures return `application/problem+json` with a `checks` extension member, so the error convention has no exception.
-- Canaries: a hand edit of `internal/api/gen/server.gen.go` fails `just check` (gen-check: "stale"); a spec edit without `just gen` fails gen-check; removing `x-permission` from `/readyz` fails `TestEveryOperationDeclaresPermission`; a wrong healthz body fails the contract validation. All reverted.
-- Verification run: see m0-006 `evidence`. `just check` exit 0; clean-clone `./init.sh` exit 0; CI `verify` green.
-- Review: round 1 **Revise** (19/19 reviewer mutations caught; `TestDefaultCheckTimeout` used a wall-clock window; `internal/identity/AGENTS.md` missing from the human-owned list). Fixed: monotonic bounds `[start+T, end+T]`. Round 2: **Accept** (all 2s).
-- Known risk or unresolved issue: `serve` has no graceful shutdown; kin-openapi's 3.1 support is partial.
-- Next best step: the owner reviews and merges PR #28, then close #22. Next ready feature: m0-008 (m0-007 needs #28 merged).
 
 ### Session 014
 
@@ -130,4 +106,27 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 4 (fresh subagent, after merging `main`): **Accept**, all rows 2; CI green on 2d14520 (run 48331128089). Its optional notes: say plainly that a backfill's last events carry future timestamps (added to `docs/sim.md`); a friendlier message or exit 130 on interrupt (left as is: exit 1, "context canceled").
 - Lesson for agents: a cancellation test that cancels before the first event proves nothing about what a mid-run interrupt leaves behind; cancel mid-stream and check the output.
 - Merged `main` after PR #31 (m0-008) and #33 landed: conflicts in `cmd/gumption/main.go` (both `migrate` and `sim` subcommands kept), README, `claude-progress.md` and `session-handoff.md`.
+- Next best step: see `session-handoff.md`.
+
+### Session 018
+
+- Date: 2026-12-09
+- Goal: m0-009 "CI pipeline with security scanning" (scheduled builder run). Overlap guard: no open PRs.
+- Completed (branch `sk/awesome-euler-kcdau1`, PR #35):
+  - `.github/workflows/ci.yml`: jobs `check` (`./init.sh`), `integration` (`just test-integration`, then `just coverage <PR base sha>`; coverage profile artifact), `e2e` (Chromium via `npx playwright install --with-deps chromium`, `just e2e`, `e2e-screenshots` artifact), `security` (`just security`), and `verify`, which `needs` all four and fails unless every one succeeded. Concurrency cancels superseded PR runs.
+  - `scripts/coverage.py` + `scripts/test_coverage.py`: `run` (go test -tags integration -coverpkg=./... -covermode=set) and `check` (floors per module; with `--base-ref`, measures the base in a temporary git worktree and fails on any per-module drop at one decimal). Generated files are excluded.
+  - `just security` = `secrets` (gitleaks over the full history, then `scripts/secrets_canary.py`), `vulncheck` (govulncheck, a `tool` in `go.mod`), `npm-audit` (high+). gitleaks pinned in `mise.toml`. `.gitleaksignore` holds one false positive (`MigrationLockKey`, a lock key) and is added to `.github/CODEOWNERS`.
+  - Docs: `docs/dev/ci.md` (new), README, `docs/dev/databases.md`, `web/AGENTS.md`.
+- Agent decisions:
+  - `verify` stays the only required check and becomes an aggregator, so the ruleset needs no change when jobs are added.
+  - Coverage modules: `internal/<name>`, `cmd/<name>`, `plugins/<port>/<name>`, else the first directory. `-coverpkg=./...` so test helpers (pgtest, chtest) and cross-package tests count. The total is shown but not compared: a new module that meets its floor may lower the average.
+  - The base is measured in CI (worktree at the PR's base sha), not read from a stored artifact: same rules on both sides, nothing to expire.
+  - Security scans need the network, so they are a CI job and `just security`, not part of `just check`.
+  - gitleaks runs from mise (same binary locally and in CI) instead of gitleaks-action.
+- Canaries: PR #36 (a failing test) turned `check`, `integration` and `verify` red; PR #37 (an untested exported function) turned `integration` red at the coverage step. Both closed. The proxy refused deleting their branches (403), so `canary/m0-009-*` remain on the remote.
+- Review round 1 (fresh subagent): **Revise** (Correctness 1, others 2). A `.gitleaks.toml` allowlisting everything silenced gitleaks, was not in CODEOWNERS, and the canary scanned without the project's config. Fixed: the canary copies the project's `.gitleaks.toml`/`.gitleaksignore` into its repo (and inherits `GITLEAKS_CONFIG`), `scripts/test_secrets_canary.py` (an allowlist-everything config and a rule-less config both fail it), `/.gitleaks.toml` in CODEOWNERS. Also: the coverage artifact was empty (upload-artifact skips hidden dirs; `include-hidden-files: true`).
+- Review round 2 (fresh subagent): **Revise** (Maintainability 1, Handoff 1): the coverage.py docstring still said the total is compared; handoff and progress entry predated round 1. Fixed. Its optional note, adding `scripts/coverage.py` and `scripts/secrets_canary.py` to CODEOWNERS, is left to the owner (in the handoff).
+- Review round 3 (fresh subagent): **Accept**, all rows 2, on b2ec18f; CI run 48379545983 green. Its optional notes: a narrow path allowlist in `.gitleaks.toml` would pass the canary (acceptable, the file is human-owned); pushes to `main` check floors only.
+- Lesson for agents: after reverting a mutation of a Python script, delete `scripts/__pycache__`. A revert with the same size and mtime second leaves a stale .pyc that Python keeps loading (it broke `just harness` here until removed).
+- Sandbox note: Docker Hub rate-limited image pulls (429); pulling `mirror.gcr.io/library/postgres:18-alpine` and `mirror.gcr.io/clickhouse/clickhouse-server:25.8` and tagging them works.
 - Next best step: see `session-handoff.md`.

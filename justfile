@@ -127,9 +127,37 @@ test:
 # Integration tests (build tag `integration`) against real PostgreSQL and
 # ClickHouse servers that testcontainers starts in Docker, from the images
 # and ClickHouse config of compose.yaml. Needs a running Docker daemon. Runs
-# the unit tests too.
+# the unit tests too, with coverage of every package (-coverpkg=./...) written
+# to .coverage/integration.out for `just coverage`.
 test-integration:
-    go test -tags integration -count=1 ./...
+    python3 scripts/coverage.py run --out .coverage/integration.out
+
+# Coverage floors per module (90% domain, query, alerting, identity; 70%
+# elsewhere) on the profile `just test-integration` wrote. With a git ref
+# (`just coverage origin/main`), also fail if a module's coverage dropped
+# against that commit, which is measured in a temporary worktree.
+coverage base="":
+    python3 scripts/coverage.py check .coverage/integration.out {{ if base != "" { "--base-ref " + quote(base) } else { "" } }}
+
+# Security scans (docs/design.md -> Mechanical guardrails 8): committed
+# secrets, known-vulnerable Go code, and high or critical npm advisories.
+# They need the network (vulnerability databases), so CI runs them in their
+# own job and `just check` does not.
+security: secrets vulncheck npm-audit
+
+# gitleaks over the whole git history (false positives: .gitleaksignore),
+# then a canary that proves gitleaks still fails on a committed token.
+secrets:
+    gitleaks git --no-banner --redact --exit-code 1 .
+    python3 scripts/secrets_canary.py
+
+# Known vulnerabilities in Go code the binary actually calls (go.mod tool).
+vulncheck:
+    go tool govulncheck ./...
+
+# Fail on any npm advisory of high or critical severity in web/.
+npm-audit: web-deps
+    cd web && npm audit --audit-level=high
 
 # Start the development databases (compose.yaml) and wait until healthy.
 db-up:

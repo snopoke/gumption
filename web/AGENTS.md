@@ -73,10 +73,11 @@ Design cell: generated API client only.
   Playwright in light and dark mode; screenshots go to
   `web/test-results/screenshots/`. Needs Chromium: `npx playwright install
   chromium`, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. Not part of
-  `just check` yet (CI gets it with m0-009).
+  `just check`; CI runs it in the `e2e` job and keeps the screenshots as
+  the `e2e-screenshots` artifact (docs/dev/ci.md).
 - Dev server: `gumption serve` on :8080, then `cd web && npm run dev`
   (Vite proxies `/api`, `/healthz`, `/readyz`).
-- Coverage floor: 70% (Go: `go test -cover ./web/`).
+- Coverage floor: 70% (Go; enforced by `just coverage`, docs/dev/ci.md).
 
 ## Gotchas
 - `dist/.gitkeep` is committed so `go build` works before `vite build`;

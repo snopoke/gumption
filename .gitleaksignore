@@ -1,0 +1,6 @@
+# gitleaks findings that are not secrets. Each line is a fingerprint from
+# `gitleaks git` output; say why above it. Human-owned (.github/CODEOWNERS).
+
+# MigrationLockKey is an advisory lock key (first 8 bytes of
+# sha256("gumption:migrate")), not a credential; the rule matched "Key =".
+9e4f1eb551e38cf8270f70370ff1950c2fdf1b4a:internal/metastore/postgres/migrate.go:generic-api-key:21

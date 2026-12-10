@@ -17,7 +17,7 @@ contracts, and answer the questions in [`DECISIONS.md`](DECISIONS.md).
 
 ## Development
 
-The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint, sqlc) is pinned in
+The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint, sqlc, gitleaks) is pinned in
 [`mise.toml`](mise.toml). Install [mise](https://mise.jdx.dev), then:
 
 ```bash
@@ -29,11 +29,18 @@ just run sim --duration=5s    # synthetic task events as NDJSON (docs/sim.md)
 just gen                      # regenerate code from api/openapi.yaml and SQL queries; commit it
 just db-up                    # start PostgreSQL and ClickHouse (compose.yaml)
 just migrate                  # apply the migrations in schema/
-just test-integration         # tests against real databases (testcontainers; needs Docker)
+just test-integration         # tests against real databases (testcontainers; needs Docker), with coverage
+just coverage origin/main     # coverage floors per module; no drop against origin/main
+just security                 # gitleaks, govulncheck, npm audit (high+); needs the network
 just web-build                # build the web UI into web/dist (embedded by go build)
 just e2e                      # Playwright smoke test against the real binary
 just --list                   # all recipes
 ```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), described in
+[`docs/dev/ci.md`](docs/dev/ci.md)) runs `./init.sh`, the integration tests
+with the coverage gate, the Playwright smoke test and the security scans on
+every PR; the required `verify` check passes only when all of them pass.
 
 The API contract is [`api/openapi.yaml`](api/openapi.yaml) (conventions:
 [`docs/api/conventions.md`](docs/api/conventions.md)). `just gen` writes the Go
