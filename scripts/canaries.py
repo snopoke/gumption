@@ -216,7 +216,7 @@ CANARIES = (
     Canary("web-types", "2 types and lint", "check", "web-typecheck", r"TS2532|TS18048",
            write("web/src/features/zzcanary/a.ts",
                  "export function f(a: number[]): number {\n  return a[0] + 1;\n}\n")),
-    Canary("web-file-size", "9 size limits", "check", "web-lint", r"max-lines",
+    Canary("web-file-size", "9 size limits", "check", "web-lint", r"max-lines(?!-per-function)",
            write("web/src/features/zzcanary/a.ts",
                  "".join(f"export const v{i} = {i};\n" for i in range(501)))),
     Canary("web-func-size", "9 size limits", "check", "web-lint", r"max-lines-per-function",
