@@ -168,6 +168,17 @@ docs-drift base="":
 contract-canaries:
     python3 scripts/contract_canaries.py
 
+# M0 exit gate: apply each guardrail's canary (a lint error, an oversized
+# file, a forbidden import, a hand edit to generated code, an operation
+# without a permission, an undocumented or breaking contract change, untested
+# code, a committed token) to a clone of the project and require the gate
+# that runs it (`just check`, `just contracts`, `just coverage`, `just
+# secrets`) to fail at that recipe. Slow (one `just check` per canary) and
+# needs Docker, so not part of `just check`. `just canaries --only go-lint`,
+# `--list`, `--report FILE`. docs/dev/ci.md -> Guardrail canaries.
+canaries *args:
+    python3 scripts/canaries.py "$@"
+
 # Security scans (docs/design.md -> Mechanical guardrails 8): committed
 # secrets, known-vulnerable Go code, and high or critical npm advisories.
 # They need the network (vulnerability databases), so CI runs them in their
