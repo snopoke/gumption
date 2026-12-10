@@ -113,6 +113,7 @@ These need the network (vulnerability databases), so they are not part of
 ## Proving a red check blocks
 
 A deliberately failing PR showed the checks going red; its link is in the
-`evidence` of feature m0-009 in `feature_list.json`. Canary PRs for the
-contract checks (a breaking API change, an undocumented contract change) are
-in the `evidence` of m0-010.
+`evidence` of feature m0-009 in `feature_list.json`. No red PR has been run
+for the contract checks yet: `just contract-canaries` and the manual canaries
+in [`docs/evidence/m0-010/verification.md`](../evidence/m0-010/verification.md)
+show them failing, and CI's `contracts` job runs the same recipes.

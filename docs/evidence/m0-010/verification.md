@@ -32,11 +32,11 @@ Breaking-change and docs-drift checks. Run on branch `sk/awesome-euler-al39vb`
 
 ## 3. Canaries
 
-`just contract-canaries` (in `just check`): "17 cases behaved as expected".
+`just contract-canaries` (in `just check`): "19 cases behaved as expected".
 API: versioned endpoint removed, ingest endpoint removed, optional parameter
 made required, response property removed (each must fail); no change, an
 optional parameter added, an unversioned path removed (each must pass).
-Drift: each of the five contract paths without its docs (fails) and with it
+Drift: each of the six contract paths (two plugin ports) without its docs (fails) and with it
 (passes). `Canaries` tests prove a weakened oasdiff call (no `--fail-on`, a
 path filter that misses versioned paths) or a dropped rule turns them red.
 

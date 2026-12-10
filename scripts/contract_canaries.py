@@ -120,6 +120,8 @@ DRIFT_CASES = (
     ("API contract", "api/openapi.yaml", "docs/api/conventions.md"),
     ("event schema", "schema/event.v1.json", "docs/protocol/event-v1.md"),
     ("plugin configuration schema", "plugins/notifier/slack/config.go", "docs/plugins/notifier/slack.md"),
+    ("plugin configuration schema (other port)", "plugins/brokerprobe/redis/config_schema.go",
+     "docs/plugins/brokerprobe/redis.md"),
     ("configuration keys", "internal/platform/config.go", "docs/configuration.md"),
     ("configuration keys (package)", "internal/platform/config/load.go", "docs/configuration.md"),
 )

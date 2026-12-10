@@ -141,10 +141,17 @@ coverage base="":
 
 # Contract checks against a base commit (default: $BASE_SHA, else the merge
 # base with origin/main; CI passes the PR's base): no breaking change to the
-# versioned API, and no contract change without its docs page. They need the
+# versioned API, and no contract change without its docs page. Both run even
+# when the first fails. They need the
 # base commit in the clone, so CI runs them in their own job and `just check`
 # runs only their canaries. docs/dev/ci.md -> Contract checks.
-contracts base="": (api-breaking base) (docs-drift base)
+contracts base="":
+    #!/usr/bin/env bash
+    set -uo pipefail
+    status=0
+    {{just_executable()}} api-breaking {{quote(base)}} || status=1
+    {{just_executable()}} docs-drift {{quote(base)}} || status=1
+    exit "$status"
 
 # oasdiff: fail on a breaking change under /api/vN or /ingest/vN in
 # api/openapi.yaml (docs/design.md -> API design).

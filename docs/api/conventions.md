@@ -118,5 +118,9 @@ both of which need the owner's review of the spec anyway:
   if it also has an `x-sunset` date, not before that date. No minimum
   deprecation period is configured yet; one belongs with the first release.
 
+oasdiff compares paths, not the document's `servers` list: changing
+`servers[].url` (today `/`) moves every endpoint but passes the check, so the
+owner's review of the spec has to catch it.
+
 Run it locally with `just api-breaking` (base: the merge base with
 `origin/main`) or `just api-breaking <ref>`.

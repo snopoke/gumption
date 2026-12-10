@@ -81,6 +81,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 4 (fresh subagent, after merging `main`): **Accept**, all rows 2; CI green on 2d14520 (run 48331128089). Its optional notes: say plainly that a backfill's last events carry future timestamps (added to `docs/sim.md`); a friendlier message or exit 130 on interrupt (left as is: exit 1, "context canceled").
 - Lesson for agents: a cancellation test that cancels before the first event proves nothing about what a mid-run interrupt leaves behind; cancel mid-stream and check the output.
 - Merged `main` after PR #31 (m0-008) and #33 landed: conflicts in `cmd/gumption/main.go` (both `migrate` and `sim` subcommands kept), README, `claude-progress.md` and `session-handoff.md`.
+- Review round 1 (fresh subagent): **Revise** (Maintainability 1). `docs/dev/ci.md` claimed canary PRs that do not exist, and `docs_drift.py` pointed at a missing "Docs drift" section. Fixed. Optional ones taken: a second plugin port in the tests and canaries, the `servers` gap documented in `docs/api/conventions.md`, and `just contracts` runs both checks before failing. Left to the owner: adding the contract scripts to CODEOWNERS.
 - Next best step: see `session-handoff.md`.
 
 ### Session 018
@@ -104,6 +105,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 3 (fresh subagent): **Accept**, all rows 2, on b2ec18f; CI run 48379545983 green. Its optional notes: a narrow path allowlist in `.gitleaks.toml` would pass the canary (acceptable, the file is human-owned); pushes to `main` check floors only.
 - Lesson for agents: after reverting a mutation of a Python script, delete `scripts/__pycache__`. A revert with the same size and mtime second leaves a stale .pyc that Python keeps loading (it broke `just harness` here until removed).
 - Sandbox note: Docker Hub rate-limited image pulls (429); pulling `mirror.gcr.io/library/postgres:18-alpine` and `mirror.gcr.io/clickhouse/clickhouse-server:25.8` and tagging them works.
+- Review round 1 (fresh subagent): **Revise** (Maintainability 1). `docs/dev/ci.md` claimed canary PRs that do not exist, and `docs_drift.py` pointed at a missing "Docs drift" section. Fixed. Optional ones taken: a second plugin port in the tests and canaries, the `servers` gap documented in `docs/api/conventions.md`, and `just contracts` runs both checks before failing. Left to the owner: adding the contract scripts to CODEOWNERS.
 - Next best step: see `session-handoff.md`.
 
 ### Session 019
@@ -113,7 +115,7 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Completed (branch `sk/awesome-euler-al39vb`, PR #38):
   - `scripts/api_breaking.py`: oasdiff 1.42.0 (`mise.toml`) `breaking --fail-on ERR --match-path '^/(api|ingest)/v[0-9]+(/|$)' --allow-external-refs=false`, base spec from `git show <base>:api/openapi.yaml`.
   - `scripts/docs_drift.py`: `RULES` table (API → `docs/api/`, event schema → `docs/protocol/event-vN.md`, plugin `config*.go` → `docs/plugins/<port>/<name>.md`, `internal/platform/config*` → `docs/configuration.md`).
-  - `scripts/contract_base.py` (base resolution), `scripts/contract_canaries.py` (17 cases, in `just check`), `scripts/test_contract_checks.py` (28 tests).
+  - `scripts/contract_base.py` (base resolution), `scripts/contract_canaries.py` (19 cases, in `just check`), `scripts/test_contract_checks.py` (28 tests).
   - CI job `contracts` (required via `verify`), recipes `contracts`, `api-breaking`, `docs-drift`, `contract-canaries`. Docs: `docs/dev/ci.md`, `docs/api/conventions.md` → Compatibility, README, `internal/platform/AGENTS.md`, `docs/evidence/m0-010/verification.md`.
 - Agent decisions:
   - Covered prefixes: `/ingest/vN` as well as `/api/vN`. SDKs call ingest, so breaking it is as bad as breaking the API. The root probes are not versioned and not covered.
@@ -123,4 +125,5 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Both checks need the base commit, so they run in their own CI job (`fetch-depth: 0`); `just check` runs only their canaries. An unresolvable base exits 2 and never passes silently.
   - No red canary PRs. This session may push only to its own branch, and the spec has no versioned endpoint yet for a real PR to break. Manual canaries ran in a temp worktree instead (`docs/evidence/m0-010/verification.md`).
 - Bug caught by the tests: `drift()` bound `RULES` as a default argument at definition time, so patching the rules had no effect. Fixed to read `RULES` at call time.
+- Review round 1 (fresh subagent): **Revise** (Maintainability 1). `docs/dev/ci.md` claimed canary PRs that do not exist, and `docs_drift.py` pointed at a missing "Docs drift" section. Fixed. Optional ones taken: a second plugin port in the tests and canaries, the `servers` gap documented in `docs/api/conventions.md`, and `just contracts` runs both checks before failing. Left to the owner: adding the contract scripts to CODEOWNERS.
 - Next best step: see `session-handoff.md`.

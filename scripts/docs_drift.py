@@ -12,7 +12,7 @@ The diff is the working tree against the base commit
 files, and CI sees exactly the PR. Renames count as a delete plus an add, so
 moving a contract file also needs its docs.
 
-Where the contracts live (docs/dev/ci.md -> Docs drift has the same table):
+Where the contracts live (docs/dev/ci.md -> Contract checks has the same table):
 
 - the API: api/openapi.yaml -> any page under docs/api/;
 - the event protocol: schema/event.vN.json -> docs/protocol/event-vN.md;
@@ -119,7 +119,7 @@ def check(project: Path, base_ref: str | None) -> int:
     for problem in problems:
         print(f"docs-drift: {problem}", file=sys.stderr)
     print(
-        "docs-drift: update the matching docs page in the same PR (docs/dev/ci.md -> Docs drift).",
+        "docs-drift: update the matching docs page in the same PR (docs/dev/ci.md -> Contract checks).",
         file=sys.stderr,
     )
     return 1

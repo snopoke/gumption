@@ -143,6 +143,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.needs("schema/event.v2.json"), [("docs/protocol/event-v2.md",)])
         self.assertEqual(self.needs("plugins/notifier/slack/config.go"), [("docs/plugins/notifier/slack.md",)])
         self.assertEqual(self.needs("plugins/notifier/slack/config_schema.go"), [("docs/plugins/notifier/slack.md",)])
+        self.assertEqual(
+            self.needs("plugins/brokerprobe/redis/config.go"), [("docs/plugins/brokerprobe/redis.md",)]
+        )
         self.assertEqual(self.needs("internal/platform/config.go"), [("docs/configuration.md",)])
         self.assertEqual(self.needs("internal/platform/config_env.go"), [("docs/configuration.md",)])
         self.assertEqual(self.needs("internal/platform/config/sub/load.go"), [("docs/configuration.md",)])

@@ -3,7 +3,7 @@
 ## Verified Now
 
 - What is currently working: m0-010 (breaking-change and docs-drift checks) is built on PR #38 (branch `sk/awesome-euler-al39vb`) and waits on the reviewer's verdict. m0-009 (CI) is merged (PR #35).
-- What verification actually ran: `just check` exit 0 (it now includes `just contract-canaries`, 17 cases); `scripts/test_contract_checks.py` (28 tests); `just contracts` against main exit 0; manual canaries in a temp worktree (breaking change exit 1, undocumented spec and config changes exit 1, documented spec change exit 0); CI job `contracts` green. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
+- What verification actually ran: `just check` exit 0 (it now includes `just contract-canaries`, 19 cases); `scripts/test_contract_checks.py` (28 tests); `just contracts` against main exit 0; manual canaries in a temp worktree (breaking change exit 1, undocumented spec and config changes exit 1, documented spec change exit 0); CI job `contracts` green. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
 
 ## Changed This Session
 
