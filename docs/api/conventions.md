@@ -92,15 +92,15 @@ curl -i localhost:8080/healthz
 4. `just check`. `just gen-check` fails if the committed generated code is not
    what `just gen` writes. The tests in `internal/api/server` check real
    responses against the contract with kin-openapi's validator.
-5. Update the docs under `docs/api/` in the same PR: CI's `contracts` job
-   (`just docs-drift`) fails when `api/openapi.yaml` changes and no page
+5. Update the docs under `docs/api/` in the same PR: `just check` (`just
+   docs-drift`, also in CI's `check` job) fails when `api/openapi.yaml` changes and no page
    under `docs/api/` does.
 6. The PR touches `api/openapi.yaml`, so the owner reviews and merges it.
 
 ## Compatibility
 
 Paths under a version prefix (`/api/vN/`, `/ingest/vN/`) promise backward
-compatibility. CI's `contracts` job runs `just api-breaking`
+compatibility. `just check` (and so CI's `check` job) runs `just api-breaking`
 (`scripts/api_breaking.py`): [oasdiff](https://github.com/oasdiff/oasdiff),
 pinned in `mise.toml`, compares `api/openapi.yaml` with the PR's base commit
 (the last release, once there is one) and fails on any breaking change of

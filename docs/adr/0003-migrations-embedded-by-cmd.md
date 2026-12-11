@@ -1,6 +1,6 @@
 # ADR 0003: SQL migrations are embedded by package `schema`, imported only by `cmd`
 
-- **Status:** proposed
+- **Status:** accepted (snopoke, 2026-12-11, D-013: https://github.com/snopoke/gumption/issues/41#issuecomment-7626047584)
 - **Date:** 2026-12-09
 - **Proposed by:** sk/awesome-euler-8y3ob9 (m0-008)
 

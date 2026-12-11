@@ -462,7 +462,9 @@ AGENTS.md              repo map, commands, rules for agents (CLAUDE.md symlinks 
 
 Every module carries its own `AGENTS.md`, kept under 150 lines, stating what the module is for, its invariants (e.g. "merge rules must stay commutative"), what it may import, and which tests prove it works. An agent working on one module reads that file and `port.go` and should not need the rest of the codebase.
 
-### Mechanical guardrails (all run by `just check` and in CI)
+### Mechanical guardrails (run by `just check`, or by a named CI job when they need Docker, a browser or the network; all required in CI)
+
+Per D-012, `just check` runs every guardrail that is offline and cheap, including the contract checks and gitleaks. Coverage and integration tests (Docker), Playwright (a browser), govulncheck and npm audit (the network) run in named CI jobs that the required `verify` check depends on.
 
 1. **Boundaries:** go-arch-lint enforces the import table; dependency-cruiser enforces that `web/src/features/*` do not import each other and only call the generated API client.
 2. **Types and lint:** golangci-lint with a strict preset (errcheck, gosec, exhaustive switches, no naked goroutines outside `platform`), TypeScript `strict` with `noUncheckedIndexedAccess`, ESLint banning `any` and non-null assertions.

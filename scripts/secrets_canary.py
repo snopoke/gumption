@@ -16,7 +16,7 @@ configuration: a `.gitleaks.toml` that allowlists everything turns the canary
 red. Both files are human-owned (.github/CODEOWNERS).
 
 The token is random and generated at run time, so no secret-looking string is
-ever committed here. Run by `just secrets` (part of `just security`).
+ever committed here. Run by `just secrets` (part of `just check` and `just security`).
 """
 from __future__ import annotations
 

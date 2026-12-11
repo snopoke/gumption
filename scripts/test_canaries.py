@@ -100,12 +100,20 @@ class CatalogueTest(unittest.TestCase):
 
 class VacuousTest(unittest.TestCase):
     def test_message_in_clean_output_is_reported(self) -> None:
-        c = Canary("c", "8", "secrets", "secrets", r"leaks found", lambda root: None)
-        self.assertEqual(canaries.vacuous("secrets", "INF no leaks found\n", (c,)), ["c"])
-        self.assertEqual(canaries.vacuous("check", "INF no leaks found\n", (c,)), [])
+        c = Canary("c", "8", "check", "secrets", r"leaks found", lambda root: None)
+        self.assertEqual(canaries.vacuous("check", "INF no leaks found\n", (c,)), ["c"])
+        self.assertEqual(canaries.vacuous("coverage", "INF no leaks found\n", (c,)), [])
 
     def test_no_canary_message_matches_a_clean_secrets_run(self) -> None:
-        self.assertEqual(canaries.vacuous("secrets", "INF 12 commits scanned.\nINF no leaks found\n"), [])
+        # The secrets canary runs in `just check` (D-012), whose clean output
+        # includes gitleaks' "no leaks found".
+        self.assertEqual(canaries.vacuous("check", "INF 12 commits scanned.\nINF no leaks found\n"), [])
+
+    def test_contract_and_secrets_canaries_run_in_just_check(self) -> None:
+        by_name = {c.name: c for c in CANARIES}
+        for name in ("docs-drift", "oasdiff", "secrets"):
+            self.assertEqual(by_name[name].gate, "check", name)
+        self.assertIn("BASE_SHA={base}", GATES["check"])
 
 
 class CloneTest(unittest.TestCase):

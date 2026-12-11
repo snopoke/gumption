@@ -123,3 +123,25 @@ entries at the end; do not edit old ones.
 - **Default until answered:** A, the table as written, enforced by `.go-arch-lint.yml` and checked by `scripts/arch_canaries.py`. Nothing imports `platform` yet, so nothing is blocked.
 - **Blocks:** nothing yet. Likely first needed by m0-006 (the generated `api` server may need `domain` types) or m1-001/m1-003 (config, logging and batching goroutines outside `platform`).
 - **Answer:** "C" (snopoke, 2026-12-08, https://github.com/snopoke/gumption/issues/22#issuecomment-7525151534). Applied on `claude/m0-006-1796775594` (m0-006): each "May import" cell of `docs/design.md` → Modules and boundaries now names `platform` (every module but `platform`) and `domain` (every module but `platform` and `domain`); `.go-arch-lint.yml` lists both ports for every module and implementation; `scripts/arch_canaries.py` reads named modules in the `api` cell; ADR 0002 updated. The canary predicts 1841 forbidden imports (was 1901).
+
+### D-012 Guardrails that `just check` does not run
+- **Status:** decided
+- **Issue:** https://github.com/snopoke/gumption/issues/40
+- **Raised:** 2026-12-10 by sk/awesome-euler-75avwo (m0-012 review)
+- **Question:** `docs/design.md` -> Mechanical guardrails says every guardrail is "run by `just check` and in CI", and m0-012 says "`just check` runs every guardrail"; today contract checks, coverage, integration and e2e tests, and the security scans run only in CI jobs (`just contracts`, `just test-integration && just coverage`, `just e2e`, `just security`). Which should change, the code or the design text?
+- **Options:** A) Amend design.md: guardrails run by `just check` or by a named CI job, each proven by `just canaries`; nothing moves. B) Move the offline, cheap ones into `just check` (`just contracts` against the merge base with `origin/main`, gitleaks via `just secrets`); amend design.md for the rest (Docker, a browser, or the network: coverage, integration, e2e, govulncheck, npm audit). C) Put everything in `just check`, so it needs Docker, Chromium and the network locally.
+- **Recommendation:** B. Contracts and gitleaks are seconds and offline, so a local `just check` catches them before CI; the rest need infrastructure many sessions lack, and CI's `verify` job already blocks on them.
+- **Default until answered:** A (the current split). `just canaries` proves each gate end to end; m0-012 proceeds on it.
+- **Blocks:** nothing yet.
+- **Answer:** "B" (snopoke, 2026-12-11, https://github.com/snopoke/gumption/issues/40#issuecomment-7626068538). Applied on sk/awesome-euler-gd5xs6 (m1-002 PR): `just check` now also runs `contracts` (against `$BASE_SHA`, else the merge base with origin/main) and `secrets` (gitleaks); CI's `check` job fetches the full history and sets `BASE_SHA`; the separate `contracts` job is gone and `security` runs only govulncheck and npm audit; `scripts/canaries.py` proves docs-drift, oasdiff and secrets through `just check`; docs/design.md -> Mechanical guardrails and docs/dev/ci.md amended for the guardrails that stay CI-only (coverage, integration, e2e, govulncheck, npm audit).
+
+### D-013 Accept ADR 0002 and ADR 0003
+- **Status:** decided
+- **Issue:** https://github.com/snopoke/gumption/issues/41
+- **Raised:** 2026-12-10 by sk/awesome-euler-75avwo (M0 gate review)
+- **Question:** ADR 0002 (module ports and implementations) and ADR 0003 (migrations embedded by cmd) are still `Status: proposed`, but all of M0 is built on them and their rules are enforced by `.go-arch-lint.yml`. Accept them?
+- **Options:** A) Accept both (agents set `Status: accepted` with a link to the answer). B) Accept one, revise the other (say what). C) Reject (the code and lint config change to match).
+- **Recommendation:** A: the code, the arch config and the canaries already follow them, and M0 passed review on that basis.
+- **Default until answered:** build as if accepted; nothing changes either ADR's text.
+- **Blocks:** nothing yet.
+- **Answer:** "A" (snopoke, 2026-12-11, https://github.com/snopoke/gumption/issues/41#issuecomment-7626047584). Applied on sk/awesome-euler-gd5xs6 (m1-002 PR): both ADRs set to `Status: accepted` with a link to the answer.

@@ -74,8 +74,8 @@ func TestMigrateRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if num < 170000 {
-		t.Errorf("server_version_num = %d, want PostgreSQL 17 or later", num)
+	if num < 180000 {
+		t.Errorf("server_version_num = %d, want PostgreSQL 18 or later (migrations use uuidv7())", num)
 	}
 }
 
