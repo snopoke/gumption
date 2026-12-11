@@ -23,6 +23,7 @@ func TestRedact(t *testing.T) {
 		{"postgres:hunter2@db", Redacted},
 		{"postgres://db/x?bad=%zz&password=hunter2", Redacted},
 		{"://hunter2", Redacted},
+		{"https://ch:8443/?jwt=hunter2", "https://ch:8443/?jwt=REDACTED"},
 		{"postgres://u:12/hunter2@db/x", Redacted},
 		{"postgres://u:12?hunter2@db/x", Redacted},
 		{"postgres://u:12#hunter2@db/x", Redacted},

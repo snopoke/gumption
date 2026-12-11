@@ -57,7 +57,7 @@ func Redact(v string) string {
 // secretParam reports whether a query parameter's name suggests a secret.
 func secretParam(name string) bool {
 	n := strings.ToLower(name)
-	for _, s := range []string{"pass", "secret", "token", "key", "auth", "cred", "sslcert", "sslpassword"} {
+	for _, s := range []string{"pass", "secret", "token", "key", "auth", "cred", "jwt", "sslcert", "sslpassword"} {
 		if strings.Contains(n, s) {
 			return true
 		}

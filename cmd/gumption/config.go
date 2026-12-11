@@ -172,7 +172,7 @@ func envValue(environ []string, name string) string {
 // yamlSettings flattens a YAML configuration file into settings: nested
 // mappings become dotted keys, each scalar a value. It rejects what the
 // configuration cannot hold: several documents, a top level that is not a
-// mapping, lists, non-string keys, and a key written twice. A null value
+// mapping, lists, keys that are not plain names, and a key written twice. A null value
 // sets nothing, so the key keeps its default. Aliases may repeat a scalar
 // only, so loading is linear in the file's size. Unknown keys and bad values
 // are left to config.Load. It returns the settings it could read, the
@@ -251,13 +251,14 @@ func (f *flattener) value(v *yaml.Node, path string, line int) {
 	switch v.Kind {
 	case yaml.MappingNode:
 		if len(v.Content) == 0 {
-			f.emptyMapping(path, line)
+			f.noValue(path, line, true)
 			return
 		}
 		f.mapping(v, path)
 	case yaml.ScalarNode:
 		if v.Tag == "!!null" {
-			return // no value: keep the default
+			f.noValue(path, line, false)
+			return
 		}
 		f.out = append(f.out, config.Setting{Key: path, Value: v.Value, Origin: f.name + ":" + strconv.Itoa(line)})
 	case yaml.SequenceNode:
@@ -268,21 +269,28 @@ func (f *flattener) value(v *yaml.Node, path string, line int) {
 	}
 }
 
-// emptyMapping checks a mapping with no keys (x: {}): an empty section is
-// fine, but at a value key or an unknown name it is an error, since it would
-// otherwise set nothing silently. A mapping with keys needs no check: its
-// keys reach config.Load, which rejects them.
-func (f *flattener) emptyMapping(path string, line int) {
+// noValue checks a path given no value: a null (key: or key: ~) or an
+// empty mapping (key: {}). Such a path sets nothing, so config.Load never
+// sees it; without this check a misspelled key or section would pass
+// silently. A known key with a null keeps its default; a known section may
+// be empty; anything else is an error.
+func (f *flattener) noValue(path string, line int, mapping bool) {
 	section := false
 	for _, k := range platform.ConfigKeys() {
-		if k.Path == path {
+		switch {
+		case k.Path == path && mapping:
 			f.fail(line, "%s is a value, not a section", path)
+			return
+		case k.Path == path:
+			return // no value: keep the default
+		case strings.HasPrefix(path, k.Path+"."):
+			f.fail(line, "%s: %s is a value, not a section", path, k.Path)
 			return
 		}
 		section = section || strings.HasPrefix(k.Path, path+".")
 	}
 	if !section {
-		f.fail(line, "%s: unknown section (see docs/configuration.md for every key)", path)
+		f.fail(line, "%s: unknown key or section (see docs/configuration.md for every key)", path)
 	}
 }
 

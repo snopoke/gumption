@@ -33,7 +33,7 @@
         "Configuration reference doc generated from the config struct."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "PR #42 (draft). 4 review rounds, all Revise; round-4 required fix (null-valued unknown keys) pushed in the commit after ba22481 but not re-reviewed. Next session: run review round 5 on the PR head; on Accept, mark passing with evidence and merge (agent-owned paths only)."
     },
     {
       "id": "m1-002",

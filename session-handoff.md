@@ -2,7 +2,8 @@
 
 ## Verified Now
 
-- What is currently working: m1-001 (configuration file, env overrides, `gumption config validate`) on PR #42, branch `sk/awesome-euler-gzwcd9`; status `in_progress` until the reviewer's Accept. `just check` exit 0, `just contracts` ok, `just secrets` ok.
+- What is currently working: m1-001 (configuration file, env overrides, `gumption config validate`) on PR #42 (draft), branch `sk/awesome-euler-gzwcd9`; status `in_progress`. `just check` exit 0, `just contracts` ok, `just secrets` ok; CI green through ba22481.
+- **Why it is not merged:** 4 review rounds (fresh subagents), all **Revise**, each on one new edge case (alias expansion and a redaction gap; Unix-socket/key=value DSNs; `listen: {}`; null-valued unknown keys). The builder rule stops after 4 rounds without Accept. The round-4 fix is committed and pushed but not re-reviewed.
 - What verification actually ran: `go test ./internal/platform/... ./cmd/gumption/` (precedence, redaction, invalid files), `python3 -m unittest scripts/test_gen_check.py`, `mise exec -- just check`, `just contracts`, `just secrets`.
 
 ## Changed This Session
@@ -15,12 +16,14 @@
 
 - Known defect: none.
 - Risk for the next session:
+  - Go was bumped to 1.27.5 (govulncheck; `main` was red on `security` until this PR merges).
   - A typo in a `GUMPTION_*` variable name is silent (non-key variables are ignored, because commands have their own); a typo in the file is an error.
   - Configuration keys exist only for what is read today (`server.listen`, `postgres.dsn`, `clickhouse.dsn`); each later feature adds its keys (field + tags + default + `validate` rule + `just gen`).
 
 ## Next Best Step
 
-- If PR #42 is not merged: finish its review (fresh subagent per `docs/harness/evaluator-rubric.md`), then mark passing and merge (agent-owned paths only).
+- Resume PR #42 (it is the idle agent-owned draft the overlap guard will find): run review round 5 with a fresh subagent on the head; fix anything it requires; on Accept set m1-001 `passing` with evidence (tests named in the PR body, `just gen-check`, PR link, CI run URL), mark ready, merge (agent-owned paths only).
+- Optional reviewer notes not taken: a token used as a URL user name is printed (only passwords are redacted; documented); error list is not capped; exact parity with pgx/clickhouse-go DSN parsing.
 - Then the next ready feature in `feature_list.json` (m1-002 needs a SQL migration, so its PR is human-owned).
 - What must not change: `docs/design.md`, the coverage floors, the lint limits, unless the owner approves.
 

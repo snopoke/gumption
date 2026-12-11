@@ -137,7 +137,11 @@ func TestConfigValidateRejectsInvalidFiles(t *testing.T) {
 		{"alias bomb", aliasBomb(8, 10), "an alias (*name) may only repeat a single value"},
 		{"empty mapping at a value", "server:\n  listen: {}\n", ":2: server.listen is a value, not a section"},
 		{"empty mapping at a secret", "postgres:\n  dsn: {}\n", ":2: postgres.dsn is a value, not a section"},
-		{"empty unknown section", "sever: {}\n", ":1: sever: unknown section"},
+		{"empty unknown section", "sever: {}\n", ":1: sever: unknown key or section"},
+		{"null unknown section", "sever:\n", ":1: sever: unknown key or section"},
+		{"null unknown key", "server:\n  listn:\n", ":2: server.listn: unknown key or section"},
+		{"tilde unknown key", "postgres:\n  dns: ~\n", ":2: postgres.dns: unknown key or section"},
+		{"null under a value", "server:\n  listen:\n    port:\n", ":3: server.listen.port: server.listen is a value, not a section"},
 		{"block scalar DSN", "postgres:\n  dsn: |\n    postgres://u:file-secret@db/x\n", "contains a line break"},
 		{"dotted key", "\"server.listen\": ':81'\n", ":1: keys must be plain names without dots"},
 		{"secret with an unescaped slash", "postgres:\n  dsn: 'postgres://u:12/file-secret@db/x'\n", "has an @ but no user info"},
@@ -253,7 +257,7 @@ clickhouse: {dsn: "clickhouse://ch/x"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("settings = %+v\nwant %+v", got, want)
 	}
-	for _, empty := range []string{"", "# only a comment\n", "~\n", "server: {}\n"} {
+	for _, empty := range []string{"", "# only a comment\n", "~\n", "server: {}\n", "server:\n", "server:\n  listen: ~\n"} {
 		if got, _, err := yamlSettings([]byte(empty), "g.yaml"); err != nil || len(got) != 0 {
 			t.Errorf("%q: settings %v, err %v; want none", empty, got, err)
 		}
