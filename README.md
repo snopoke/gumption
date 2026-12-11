@@ -32,8 +32,8 @@ just db-up                    # start PostgreSQL and ClickHouse (compose.yaml)
 just migrate                  # apply the migrations in schema/
 just test-integration         # tests against real databases (testcontainers; needs Docker), with coverage
 just coverage origin/main     # coverage floors per module; no drop against origin/main
-just contracts                # oasdiff breaking-change check and docs drift against origin/main
-just security                 # gitleaks, govulncheck, npm audit (high+); needs the network
+just contracts                # oasdiff breaking-change check and docs drift against origin/main (also in just check)
+just security                 # gitleaks (also in just check), govulncheck, npm audit (high+); needs the network
 just web-build                # build the web UI into web/dist (embedded by go build)
 just e2e                      # Playwright smoke test against the real binary
 just --list                   # all recipes
