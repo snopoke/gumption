@@ -74,6 +74,25 @@ const CASES = [
     rule: "no-restricted-properties",
   },
   {
+    // Mechanical guardrails 9: 501 lines, one over the limit.
+    name: "file over 500 lines",
+    tool: "eslint",
+    files: {
+      "src/features/zzcanary/a.ts": Array.from({ length: 501 }, (_, i) => `export const v${String(i)} = ${String(i)};`).join("\n") + "\n",
+    },
+    rule: "max-lines",
+  },
+  {
+    // A function of 81 lines: its signature, 79 statements, and the brace.
+    name: "function over 80 lines",
+    tool: "eslint",
+    files: {
+      "src/features/zzcanary/a.ts":
+        "export function f(): number {\n  let n = 0;\n" + "  n += 1;\n".repeat(77) + "  return n;\n}\n",
+    },
+    rule: "max-lines-per-function",
+  },
+  {
     name: "strict: implicit any",
     tool: "tsc",
     files: { "src/features/zzcanary/a.ts": "export function f(a) {\n  return a;\n}\n" },

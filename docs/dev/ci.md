@@ -126,3 +126,45 @@ A deliberately failing PR showed the checks going red; its link is in the
 for the contract checks yet: `just contract-canaries` and the manual canaries
 in [`docs/evidence/m0-010/verification.md`](../evidence/m0-010/verification.md)
 show them failing, and CI's `contracts` job runs the same recipes.
+
+## Guardrail canaries
+
+`just canaries` (`scripts/canaries.py`) is the M0 exit gate's proof that
+every guardrail fails the gate that runs it, end to end. The rule canaries
+above (`lint-canaries`, `arch-canaries`, `contract-canaries`,
+`web-lint-canaries`, the secrets canary) prove each rule fires on a throwaway
+file; this one proves the rule is still wired into the real command. For each
+canary it clones the project (HEAD plus the working tree as it is on disk,
+committed in the clone), commits one violation, and runs the gate:
+
+| Gate | Canaries (the recipe that must fail) |
+| --- | --- |
+| `just check` | `go-lint`, `go-file-size`, `go-func-size` (`lint`); `gofmt` (`fmt-check`); `go-import-rule` (`arch`); `generated-drift` (`gen-check`); `permission-test` (`test`: an operation without `x-permission`, regenerated); `web-lint`, `web-file-size`, `web-func-size`, `web-import-rule` (`web-lint`); `web-types` (`web-typecheck`) |
+| `just contracts <base>` | `docs-drift` (an API change without a `docs/api/` change); `oasdiff` (a versioned endpoint removed; the base adds it) |
+| `just test-integration && just coverage [<base>]` | `coverage-floor` (2,000 untested statements in `internal/domain`); `coverage-drop` (4 untested statements in `internal/api`, still above its floor, measured against the base) |
+| `just secrets` | `secrets` (a committed, freshly generated GitHub token) |
+
+A canary passes only when its gate exits non-zero, just reports the expected
+recipe as failed, and the output names the guardrail's message, so a gate
+that fails earlier for another reason does not count. Each gate also runs
+once on the unmodified clone and must pass. `just canaries --list` lists
+them, `--only NAME,...` runs a subset (with its controls), `--report FILE`
+writes a Markdown table. It runs `just check` once per canary (about 25
+minutes in all) and needs Docker for the coverage canary, so it is not part
+of `just check` or CI; run it after changing a gate's wiring (the justfile,
+a check script, a lint config) and at each milestone gate. The M0 run is in
+[`docs/evidence/m0-012/`](../evidence/m0-012/).
+
+Guardrails without an end-to-end canary, and where they are proven instead:
+
+| Guardrail | Proven by |
+| --- | --- |
+| 4: event-schema compatibility against recorded fixtures | `internal/domain/fixtures_test.go` and `internal/ingest/schema_agreement_test.go` run in `just test`; no canary breaks them. The SDK-version fixtures wait on the first released SDK. |
+| 5: integration and Playwright tests | CI's `integration` and `e2e` jobs; the m0-009 red PR showed a failing job blocks `verify`. |
+| 5: golden-file tests for generated ClickHouse queries, plugin conformance suites | Not built (no query builder or plugins yet). |
+| 7: performance gates | Not built (no benchmark suite yet). |
+| 8: govulncheck, npm audit | CI's `security` job; no canary (it would need a known-vulnerable dependency and the network). |
+
+Whether every guardrail must run in `just check`, as `docs/design.md` says,
+is open as D-012 in `DECISIONS.md`; until the owner answers, the split
+above stays. Each feature that adds a guardrail adds its canary here.

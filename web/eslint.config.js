@@ -44,6 +44,13 @@ export default defineConfig(
       "@typescript-eslint/no-non-null-assertion": "error",
       "@typescript-eslint/ban-ts-comment": ["error", { minimumDescriptionLength: 10 }],
       "@typescript-eslint/consistent-type-imports": "error",
+      // Mechanical guardrails 9, the same limits golangci-lint applies to Go
+      // (funlen, revive file-length-limit): every line counts.
+      "max-lines": ["error", { max: 500, skipBlankLines: false, skipComments: false }],
+      "max-lines-per-function": [
+        "error",
+        { max: 80, skipBlankLines: false, skipComments: false, IIFEs: true },
+      ],
     },
   },
   { ...reactHooks.configs.flat.recommended, files: ["src/**/*.{ts,tsx}"] },

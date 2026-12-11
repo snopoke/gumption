@@ -2,27 +2,26 @@
 
 ## Verified Now
 
-- What is currently working: m0-010 (breaking-change and docs-drift checks) is `passing` on PR #38 (branch `sk/awesome-euler-al39vb`). Review round 5 (fresh subagent) on d330a23: **Accept**, all rows 2. The PR is ready for review and waits on the owner's merge, because it touches `.github/workflows/ci.yml` (CODEOWNERS).
-- What verification actually ran: `./init.sh` exit 0 on d330a23 (includes `just contract-canaries`, 21 cases, and `scripts/test_contract_checks.py`, 35 tests); CI run 48530115036 green on all 6 jobs; the reviewer re-ran `just api-breaking`/`just docs-drift` against main (exit 0) and manual canaries in a throwaway clone. Details: `docs/evidence/m0-010/verification.md` and m0-010's `evidence`.
+- What is currently working: m0-012 (M0 exit gate) is `passing` on PR #39, branch `sk/awesome-euler-75avwo`; review round 3 **Accept**, M0 rubric verdict **Accept**. `just canaries` 22/22 ok (17 canaries, 5 controls incl. the vacuity check) on 576ec08, clean tree; CI run 48643112362 green. M0 is archived to `docs/features/M0.json`. The PR is ready and waits on the owner's merge (human-owned paths); that merge confirms the M0 gate (D-006).
+- What verification actually ran: `just canaries --report` (table in `docs/evidence/m0-012/verification.md`), `just web-lint-canaries` (21 cases), `just harness` (incl. `scripts/test_canaries.py`), `just test-integration && just coverage`, `./init.sh`.
 
 ## Changed This Session
 
-- Code or behavior added: none (bookkeeping only: m0-010 `passing`, evidence, progress log Session 020, Session 015 moved to `docs/progress/2026-12.md`).
-- Infrastructure or harness changes: none.
-- Decisions: none new. No new human question.
+- Code or behavior added: `scripts/canaries.py`, `just canaries`; ESLint `max-lines` / `max-lines-per-function` for web/ (+2 web lint canaries).
+- Infrastructure or harness changes: first real grades in `docs/harness/quality-document.md`; `docs/dev/ci.md` -> Guardrail canaries.
+- Decisions: D-012 (#40, which guardrails `just check` runs; default: current split) and D-013 (#41, accept ADR 0002/0003; default: build as if accepted) opened. `just canaries` is not in CI (~25 min, Docker).
 
 ## Broken Or Unverified
 
 - Known defect: none.
 - Risk for the next session:
-  - PR #38 is human-owned. Until the owner merges it, `main` still shows m0-010 `in_progress` with owner `sk/awesome-euler-al39vb`; do not start m0-010 again, and do not treat #38 as an idle agent PR to resume (it is ready, not a draft).
-  - Docs drift's env-key rule: keys built from parts (`"GUMPTION_" + name`) are invisible; `MYGUMPTION_FOO` and keys named only in Go comments count (false positives only). m1-001 must keep the config struct in `internal/platform/config*.go` or `internal/platform/config/` and write `docs/configuration.md`.
-  - Owner options (not decisions): add `scripts/api_breaking.py`, `docs_drift.py`, `contract_base.py`, `contract_canaries.py` (and `coverage.py`, `secrets_canary.py`) to CODEOWNERS; the `canary/m0-009-*` branches can be deleted.
-  - Docker Hub rate-limits pulls in the sandbox: use `mirror.gcr.io/...` and `docker tag` (see `docs/dev/databases.md`).
+  - PR #39 touches human-owned paths (`web/eslint.config.js`, `docs/harness/quality-document.md`), so the owner merges it. Until then `main` shows m0-012 `in_progress` and M0 unarchived; do not restart it, and do not treat #39 (ready, not a draft) as an idle PR to resume.
+  - Not proven by a canary because the guardrail does not exist yet: performance gates (guardrail 7), SDK fixture compatibility (guardrail 4). The feature adding each must add its canary to `scripts/canaries.py`.
+  - `just canaries` needs Docker (cloud sandbox: `dockerd &`, images from `mirror.gcr.io` tagged as in `compose.yaml`).
 
 ## Next Best Step
 
-- Next ready feature: the lowest-priority `not_started` feature whose `depends_on` are all `passing` on `main`. m0-012 (M0 exit gate) needs m0-010 merged first; if #38 is not merged yet, pick the next ready feature outside M0 (check `feature_list.json`).
+- Start M1: the lowest-priority `not_started` feature in `feature_list.json` whose `depends_on` are all `passing` (m0-012 counts as passing only once #39 is merged; until then, pick a feature that does not depend on it). Read D-012/D-013 answers first. Next ready feature: the lowest-priority `not_started` feature in `feature_list.json` whose `depends_on` are all `passing` (M1 starts with m1-001).
 - What must not change: `docs/design.md`, the coverage floors, the lint limits, unless the owner approves.
 
 ## Commands
@@ -30,3 +29,4 @@
 - Startup: `./init.sh` (install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH)
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`)
 - CI-only checks locally: `just contracts`, `just test-integration && just coverage origin/main`, `just security`, `just e2e`
+- Guardrail canaries: `just canaries` (`--list`, `--only NAME`, `--report FILE`)
