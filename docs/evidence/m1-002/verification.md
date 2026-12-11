@@ -8,8 +8,9 @@ Run on 2026-12-11 by the builder (`sk/awesome-euler-gd5xs6`, PR #43).
 | --- | --- | --- |
 | Migration adds `projects` and `ingest_keys` (hashed) | `schema/postgres/00002_projects_ingest_keys.sql`; `TestIngestKeyStoredHashed`, `TestProjectConstraintsInSchema` | pass |
 | sqlc queries + metastore adapter with integration tests | `go test -tags integration -count=1 ./internal/metastore/...` (`TestProjects`, `TestIngestKeyCreateAndAuthenticate`, `TestIngestKeyRevoke`, `TestStoreReportsDatabaseErrors`); `just gen-check` | pass |
-| Ingest key rotation with an overlap window | `TestIngestKeyRotationOverlap`, `TestIngestKeyRotationEdges`, `TestConcurrentRotationsAreSerialised` | pass |
+| Ingest key rotation with an overlap window | `TestIngestKeyRotationOverlap`, `TestIngestKeyRotationEdges`, `TestRotationLocksTheKeyRow` | pass |
 | Mutation check | the `expires_at` condition removed from `ActiveIngestKeyByHash` (generated file, edited temporarily and restored) | both rotation tests fail |
+| Mutation check (review round 1) | `FOR UPDATE` removed from `IngestKeyForUpdate`; `go test -tags integration -count=3 -run TestRotationLocksTheKeyRow` | fails 3/3 (rotation succeeds on a key revoked while it waited) |
 | Coverage | `just test-integration && just coverage origin/main` | `internal/metastore` 88.5% (79.6% at the base); all floors met |
 | CI | run 48848649867 on 8a09089 | check, integration, e2e, security, verify green |
 

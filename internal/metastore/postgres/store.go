@@ -129,14 +129,11 @@ func (s *Store) RotateIngestKey(ctx context.Context, keyID uuid.UUID, overlap ti
 		}
 		now := s.clock()
 		old := ingestKey(row)
-		if !old.ActiveAt(now) {
-			return fmt.Errorf("%w: ingest key %s is revoked or expired; create a new key instead",
-				metastore.ErrConflict, keyID)
+		if !old.ActiveAt(now) || old.ExpiresAt != nil {
+			return fmt.Errorf("%w: ingest key %s is revoked, expired or already rotated; "+
+				"rotate its successor or create a new key", metastore.ErrConflict, keyID)
 		}
 		expires := now.Add(overlap)
-		if old.ExpiresAt != nil && old.ExpiresAt.Before(expires) {
-			expires = *old.ExpiresAt // a second rotation never extends the first window
-		}
 		if err = q.ExpireIngestKey(ctx, sqlcgen.ExpireIngestKeyParams{ID: keyID, ExpiresAt: &expires}); err != nil {
 			return mapError(err, "expire ingest key "+keyID.String())
 		}
@@ -212,6 +209,7 @@ const (
 	pgForeignKeyViolation = "23503"
 	pgUniqueViolation     = "23505"
 	pgCheckViolation      = "23514"
+	pgCharNotInRepertoire = "22021" // e.g. NUL in text
 )
 
 // mapError turns pgx errors into the port's errors; what says what failed.
@@ -226,8 +224,8 @@ func mapError(err error, what string) error {
 			return fmt.Errorf("%w: %s: already exists (%s)", metastore.ErrConflict, what, pgErr.ConstraintName)
 		case pgForeignKeyViolation:
 			return fmt.Errorf("%w: %s: no such project", metastore.ErrNotFound, what)
-		case pgCheckViolation:
-			return fmt.Errorf("%w: %s: violates %s", metastore.ErrInvalid, what, pgErr.ConstraintName)
+		case pgCheckViolation, pgCharNotInRepertoire:
+			return fmt.Errorf("%w: %s: %s", metastore.ErrInvalid, what, pgErr.Message)
 		}
 	}
 	return fmt.Errorf("postgres: %s: %w", what, err)

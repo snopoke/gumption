@@ -7,7 +7,7 @@ Status: projects and ingest keys (m1-002). `port.go` has `ProjectStore` and
 `IngestKeyStore`, their types, the errors `ErrNotFound`, `ErrConflict`,
 `ErrInvalid`, and the slug and name rules. `postgres/` has `Open`, the
 migration runner `Migrate` (advisory lock), `Store` (both stores; `NewStore`,
-`WithClock`) and the sqlc-generated queries in `postgres/sqlcgen`. Tables:
+`WithClock`, and `WithRandom` for tests) and the sqlc-generated queries in `postgres/sqlcgen`. Tables:
 `projects`, `ingest_keys` (`schema/postgres/00002_projects_ingest_keys.sql`). `postgres/pgtest` (build tag `integration`) starts a
 PostgreSQL testcontainer. Developer guide: `docs/dev/databases.md`.
 
@@ -25,10 +25,14 @@ and `cmd/gumption` may import (ADR 0002).
   a query. `TestIngestKeyStoredHashed`.
 - A key authenticates while `revoked_at` is NULL and `expires_at` is NULL or
   later than the store's clock. Rotation sets the old key's `expires_at` to
-  now + overlap (0 to `MaxRotationOverlap`, 30 days), never later than an
-  expiry it already has, and creates the new key in the same transaction,
-  with the old row locked. `TestIngestKeyRotationOverlap`,
-  `TestIngestKeyRotationEdges`, `TestConcurrentRotationsAreSerialised`.
+  now + overlap (0 to `MaxRotationOverlap`, 30 days) and creates the new key
+  in the same transaction, with the old row locked (`FOR UPDATE`). A key is
+  rotated once: a revoked, expired or already rotated key gives
+  `ErrConflict`, so a repeated request never leaves a second live successor.
+  `TestIngestKeyRotationOverlap`, `TestIngestKeyRotationEdges`,
+  `TestRotationLocksTheKeyRow` (fails without `FOR UPDATE`).
+- Names are valid UTF-8 without NUL (PostgreSQL text rejects U+0000);
+  SQLSTATE 22021 and CHECK violations map to `ErrInvalid`.
 - A slug is a DNS label (1-63 of `a-z0-9-`) and never has the shape of a
   UUID, since API paths take a project's ID or slug. `ValidateSlug` and the
   migration's CHECK enforce the same rule (`TestProjectConstraintsInSchema`).

@@ -99,8 +99,9 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Completed m1-002 (branch `sk/awesome-euler-gd5xs6`, PR #43): migration 00002, port stores and types, `postgres.Store` with sqlc queries, unit and integration tests, docs (module AGENTS.md, docs/dev/databases.md). Evidence: `docs/evidence/m1-002/verification.md`.
 - Agent decisions:
   - Ingest key secret: `gik_` + 32 random bytes, base64url. The store keeps SHA-256 (no salt or KDF: the secret is 256 bits of entropy, and lookup is one indexed query) and a 12-character hint.
-  - Rotation: the old key's `expires_at` is set to now + overlap, capped at 30 days (`MaxRotationOverlap`) and never extended. A revoked or expired key cannot be rotated (ErrConflict).
+  - Rotation: the old key's `expires_at` is set to now + overlap, capped at 30 days (`MaxRotationOverlap`). A key is rotated once: a revoked, expired or already rotated key gives ErrConflict, so a double submit cannot leave a live successor whose secret was lost (adopted from the review).
   - Slugs: a DNS label, never UUID-shaped (hyphenated or 32 hex digits), so `{project}` in API paths is unambiguous. The rule is in Go and in a CHECK constraint.
   - IDs: PostgreSQL 18 `uuidv7()`. Times come from an injectable clock (`WithClock`), because `platform` has no Clock yet. Added the `github.com/google/uuid` dependency, used through sqlc overrides.
+- Review round 1 (fresh subagent): **Revise** (Correctness 1, Verification 1). Fixed: NUL in names is now ErrInvalid (validators, and SQLSTATE 22021 mapped). The concurrent-rotation test did not prove the row lock; it is replaced by `TestRotationLocksTheKeyRow` (deterministic; fails 3/3 without `FOR UPDATE`). Optional notes taken: single rotation, the ListIngestKeys doc, `WithRandom` in AGENTS.md, and the stale PR line.
 - Lesson: `just canaries` copies the working tree at each canary's start, so do not edit files while it runs (the first run picked up a lint-failing edit; it was rerun on a clean tree).
 - Next best step: see `session-handoff.md`.

@@ -60,7 +60,7 @@
         "Ingest key rotation with an overlap window is tested."
       ],
       "evidence": [],
-      "notes": "PR #43 (human-owned: migration; also applies D-012/D-013). Secret gik_+base64url(32B), SHA-256 stored; rotation overlap 0-30 days, never extended; slugs never UUID-shaped. Evidence: docs/evidence/m1-002/verification.md."
+      "notes": "PR #43 (human-owned: migration; also applies D-012/D-013). Secret gik_+base64url(32B), SHA-256 stored; rotation overlap 0-30 days, a key rotates once; slugs never UUID-shaped. Evidence: docs/evidence/m1-002/verification.md."
     },
     {
       "id": "m1-003",

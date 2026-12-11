@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/snopoke/gumption/internal/metastore"
 	"github.com/snopoke/gumption/internal/metastore/postgres/sqlcgen"
@@ -111,6 +112,8 @@ func TestProjects(t *testing.T) {
 	wantErr(t, "bad slug", err, metastore.ErrInvalid)
 	_, err = s.CreateProject(ctx, "ok", "")
 	wantErr(t, "empty name", err, metastore.ErrInvalid)
+	_, err = s.CreateProject(ctx, "ok", "a\x00b")
+	wantErr(t, "NUL in name", err, metastore.ErrInvalid)
 	_, err = s.ProjectByID(ctx, uuid.Must(uuid.NewV7()))
 	wantErr(t, "unknown ID", err, metastore.ErrNotFound)
 	_, err = s.ProjectBySlug(ctx, "nope")
@@ -127,6 +130,9 @@ func TestProjectConstraintsInSchema(t *testing.T) {
 	}
 	_, err := s.q.CreateProject(t.Context(), createProjectParams("ok", ""))
 	wantErr(t, "schema empty name", mapError(err, "ok"), metastore.ErrInvalid)
+	// PostgreSQL rejects NUL in text (SQLSTATE 22021); mapError keeps it ErrInvalid.
+	_, err = s.q.CreateProject(t.Context(), createProjectParams("ok", "a\x00b"))
+	wantErr(t, "schema NUL in name", mapError(err, "ok"), metastore.ErrInvalid)
 }
 
 func TestIngestKeyCreateAndAuthenticate(t *testing.T) {
@@ -157,6 +163,8 @@ func TestIngestKeyCreateAndAuthenticate(t *testing.T) {
 	wantErr(t, "key for unknown project", err, metastore.ErrNotFound)
 	_, err = s.CreateIngestKey(ctx, p.ID, string(bytes.Repeat([]byte("a"), metastore.MaxKeyNameLen+1)))
 	wantErr(t, "long key name", err, metastore.ErrInvalid)
+	_, err = s.CreateIngestKey(ctx, p.ID, "a\x00b")
+	wantErr(t, "NUL in key name", err, metastore.ErrInvalid)
 
 	keys, err := s.ListIngestKeys(ctx, p.ID)
 	if err != nil || len(keys) != 1 || keys[0] != k.IngestKey {
@@ -250,24 +258,25 @@ func TestIngestKeyRotationEdges(t *testing.T) {
 		t.Error("overlap 0: old key still authenticates")
 	}
 
-	// A second rotation inside the window never extends it.
+	// A key is rotated once: rotating it again inside its window (a repeated
+	// request) is refused and leaves its expiry and the key list unchanged.
 	k3, err := s.RotateIngestKey(ctx, k2.ID, 2*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	firstEnd := clock.now().Truncate(time.Microsecond).Add(2 * time.Hour)
 	clock.advance(time.Hour)
-	if _, err = s.RotateIngestKey(ctx, k2.ID, 24*time.Hour); err != nil {
-		t.Fatal(err)
-	}
+	_, err = s.RotateIngestKey(ctx, k2.ID, 24*time.Hour)
+	wantErr(t, "rotate a key in its overlap window", err, metastore.ErrConflict)
 	keys, err := s.ListIngestKeys(ctx, p.ID)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(keys) != 3 {
+		t.Fatalf("ListIngestKeys = %d keys, %v; want 3 (k, k2, k3)", len(keys), err)
 	}
-	for _, key := range keys {
-		if key.ID == k2.ID && (key.ExpiresAt == nil || !key.ExpiresAt.Equal(firstEnd)) {
-			t.Errorf("k2 ExpiresAt = %v, want the first window's end %s", key.ExpiresAt, firstEnd)
-		}
+	if keys[1].ID != k2.ID || keys[1].ExpiresAt == nil || !keys[1].ExpiresAt.Equal(firstEnd) {
+		t.Errorf("k2 = %+v, want ExpiresAt %s", keys[1], firstEnd)
+	}
+	if _, ok := authenticates(t, s, k2.Secret); !ok {
+		t.Error("k2 should still authenticate inside its window")
 	}
 	if _, ok := authenticates(t, s, k3.Secret); !ok {
 		t.Error("k3 should authenticate")
@@ -307,31 +316,76 @@ func TestIngestKeyRevoke(t *testing.T) {
 	wantErr(t, "revoke an unknown key", s.RevokeIngestKey(ctx, uuid.Must(uuid.NewV7())), metastore.ErrNotFound)
 }
 
-// TestConcurrentRotationsAreSerialised: two rotations of one key with
-// different windows both succeed, and the key keeps the shorter window
-// whichever commits first.
-func TestConcurrentRotationsAreSerialised(t *testing.T) {
+// TestRotationLocksTheKeyRow: rotation reads the old key with FOR UPDATE, so
+// it waits for a transaction that holds the row and then sees that
+// transaction's change. Here the other transaction revokes the key while the
+// rotation waits; the rotation must then refuse (ErrConflict). Without the
+// row lock, the rotation would read the key as active, block only at its own
+// UPDATE, and succeed on a revoked key.
+func TestRotationLocksTheKeyRow(t *testing.T) {
 	ctx := t.Context()
-	s, clock := newStore(t)
+	s, _ := newStore(t)
 	k := mustKey(t, s, mustProject(t, s, "p").ID, "")
 
-	var wg sync.WaitGroup
-	errs := make([]error, 2)
-	for i, d := range []time.Duration{time.Minute, time.Hour} {
-		wg.Go(func() { _, errs[i] = s.RotateIngestKey(context.WithoutCancel(ctx), k.ID, d) })
-	}
-	wg.Wait()
-	if err := errors.Join(errs...); err != nil {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		// After the commit below this is a no-op (ErrTxClosed); on an early
+		// failure it releases the row lock.
+		if rbErr := tx.Rollback(context.WithoutCancel(ctx)); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
+			t.Error(rbErr)
+		}
+	})
+	if _, err = tx.Exec(ctx, "UPDATE ingest_keys SET revoked_at = now() WHERE id = $1", k.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		_, rotErr := s.RotateIngestKey(context.WithoutCancel(ctx), k.ID, time.Hour)
+		done <- rotErr
+	}()
+	waitForLockWait(t, s)
+	select {
+	case rotErr := <-done:
+		t.Fatalf("rotation finished while the key row was locked: %v", rotErr)
+	default:
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case rotErr := <-done:
+		wantErr(t, "rotate a key revoked while the rotation waited", rotErr, metastore.ErrConflict)
+	case <-time.After(30 * time.Second):
+		t.Fatal("rotation still blocked after the locking transaction committed")
+	}
 	keys, err := s.ListIngestKeys(ctx, k.ProjectID)
-	if err != nil || len(keys) != 3 {
-		t.Fatalf("ListIngestKeys = %d keys, %v; want 3", len(keys), err)
+	if err != nil || len(keys) != 1 {
+		t.Fatalf("ListIngestKeys = %d keys, %v; want only the revoked key", len(keys), err)
 	}
-	want := clock.now().Truncate(time.Microsecond).Add(time.Minute)
-	if keys[0].ExpiresAt == nil || !keys[0].ExpiresAt.Equal(want) {
-		t.Errorf("ExpiresAt = %v, want the shorter window %s", keys[0].ExpiresAt, want)
+}
+
+// waitForLockWait returns once some session of this test's database waits on
+// a lock (the rotation waiting for the row), and fails after 30 seconds.
+func waitForLockWait(t *testing.T, s *Store) {
+	t.Helper()
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		var n int
+		err := s.pool.QueryRow(t.Context(), `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
+	t.Fatal("no session waited on a lock within 30s")
 }
 
 func TestStoreReportsDatabaseErrors(t *testing.T) {

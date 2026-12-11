@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -92,15 +93,17 @@ type IngestKeyStore interface {
 	CreateIngestKey(ctx context.Context, projectID uuid.UUID, name string) (NewIngestKey, error)
 	// RotateIngestKey creates a new key with the old key's project and name,
 	// and makes the old key expire after overlap (now, if overlap is 0), so
-	// clients can move to the new key without dropping events. The old key's
-	// expiry is never extended. ErrNotFound for an unknown key; ErrConflict
-	// if it is revoked or expired; ErrInvalid if overlap is outside
-	// [0, MaxRotationOverlap].
+	// clients can move to the new key without dropping events. A key is
+	// rotated once: ErrConflict if it is revoked, expired, or already rotated
+	// (it has an expiry), so a repeated request cannot leave a second live
+	// successor whose secret nobody saw. ErrNotFound for an unknown key;
+	// ErrInvalid if overlap is outside [0, MaxRotationOverlap].
 	RotateIngestKey(ctx context.Context, keyID uuid.UUID, overlap time.Duration) (NewIngestKey, error)
 	// RevokeIngestKey stops the key authenticating now. Revoking a revoked
 	// key is a no-op. ErrNotFound for an unknown key.
 	RevokeIngestKey(ctx context.Context, keyID uuid.UUID) error
-	// ListIngestKeys returns the project's keys, active or not, oldest first.
+	// ListIngestKeys returns the project's keys, active or not, oldest first
+	// (an empty list for an unknown project).
 	ListIngestKeys(ctx context.Context, projectID uuid.UUID) ([]IngestKey, error)
 	// AuthenticateIngestKey returns the key whose secret this is, if it is
 	// active now; otherwise ErrNotFound.
@@ -138,8 +141,8 @@ func ValidateSlug(slug string) error {
 // ValidateProjectName returns an ErrInvalid error unless name has 1 to
 // MaxProjectNameLen characters.
 func ValidateProjectName(name string) error {
-	if n := utf8.RuneCountInString(name); n == 0 || n > MaxProjectNameLen || !utf8.ValidString(name) {
-		return fmt.Errorf("%w: project name must be valid UTF-8 of 1-%d characters", ErrInvalid, MaxProjectNameLen)
+	if n := utf8.RuneCountInString(name); n == 0 || n > MaxProjectNameLen || !validText(name) {
+		return fmt.Errorf("%w: project name must be valid UTF-8 of 1-%d characters, without NUL", ErrInvalid, MaxProjectNameLen)
 	}
 	return nil
 }
@@ -147,8 +150,14 @@ func ValidateProjectName(name string) error {
 // ValidateKeyName returns an ErrInvalid error unless name has at most
 // MaxKeyNameLen characters (it may be empty).
 func ValidateKeyName(name string) error {
-	if utf8.RuneCountInString(name) > MaxKeyNameLen || !utf8.ValidString(name) {
-		return fmt.Errorf("%w: ingest key name must be valid UTF-8 of at most %d characters", ErrInvalid, MaxKeyNameLen)
+	if utf8.RuneCountInString(name) > MaxKeyNameLen || !validText(name) {
+		return fmt.Errorf("%w: ingest key name must be valid UTF-8 of at most %d characters, without NUL", ErrInvalid, MaxKeyNameLen)
 	}
 	return nil
+}
+
+// validText reports whether s can be stored in a PostgreSQL text column:
+// valid UTF-8 without NUL (PostgreSQL rejects U+0000 in text).
+func validText(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }

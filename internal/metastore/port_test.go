@@ -34,7 +34,7 @@ func TestValidateNames(t *testing.T) {
 	if err := metastore.ValidateProjectName(strings.Repeat("é", metastore.MaxProjectNameLen)); err != nil {
 		t.Errorf("200 characters: %v", err)
 	}
-	for _, n := range []string{"", strings.Repeat("a", metastore.MaxProjectNameLen+1), "\xff"} {
+	for _, n := range []string{"", strings.Repeat("a", metastore.MaxProjectNameLen+1), "\xff", "a\x00b"} {
 		if err := metastore.ValidateProjectName(n); !errors.Is(err, metastore.ErrInvalid) {
 			t.Errorf("ValidateProjectName(%q) = %v, want ErrInvalid", n, err)
 		}
@@ -44,7 +44,7 @@ func TestValidateNames(t *testing.T) {
 			t.Errorf("ValidateKeyName(%q) = %v", n, err)
 		}
 	}
-	for _, n := range []string{strings.Repeat("a", metastore.MaxKeyNameLen+1), "\xff"} {
+	for _, n := range []string{strings.Repeat("a", metastore.MaxKeyNameLen+1), "\xff", "\x00"} {
 		if err := metastore.ValidateKeyName(n); !errors.Is(err, metastore.ErrInvalid) {
 			t.Errorf("ValidateKeyName(%q) = %v, want ErrInvalid", n, err)
 		}
