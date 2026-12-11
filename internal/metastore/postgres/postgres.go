@@ -12,9 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// DefaultDSN is the database of the development compose file (compose.yaml).
-const DefaultDSN = "postgres://gumption:gumption@127.0.0.1:5432/gumption?sslmode=disable" //nolint:gosec // G101: the development-only credentials of compose.yaml
-
 // Open connects to PostgreSQL and checks the connection with a ping.
 func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	if dsn == "" {

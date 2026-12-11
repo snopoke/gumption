@@ -78,6 +78,7 @@ func TestServeAnswersHealthz(t *testing.T) {
 }
 
 func TestRunServeFlags(t *testing.T) {
+	clearConfigEnv(t)
 	tests := []struct {
 		name       string
 		args       []string
@@ -87,7 +88,8 @@ func TestRunServeFlags(t *testing.T) {
 		{"help", []string{"serve", "-h"}, 0, "-listen address"},
 		{"unknown flag", []string{"serve", "--nope"}, 2, "flag provided but not defined: -nope"},
 		{"extra argument", []string{"serve", "now"}, 2, `unexpected argument "now"`},
-		{"bad address", []string{"serve", "--listen", "not-an-address"}, 1, "gumption serve: listen tcp"},
+		{"bad address", []string{"serve", "--listen", "not-an-address"}, 1, `--listen: server.listen: "not-an-address" is not a host:port address`},
+		{"bad config file", []string{"serve", "--config", "testdata/missing.yaml"}, 1, "gumption serve: configuration file: open testdata/missing.yaml"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -102,6 +104,28 @@ func TestRunServeFlags(t *testing.T) {
 				t.Errorf("stderr = %q, want it to contain %q", stderr.String(), tt.wantStderr)
 			}
 		})
+	}
+}
+
+func TestRunServeReportsListenFailure(t *testing.T) {
+	clearConfigEnv(t)
+	busy, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := busy.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	// The address comes from the environment; the flag would override it.
+	t.Setenv("GUMPTION_SERVER_LISTEN", busy.Addr().String())
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"serve"}, &stdout, &stderr); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if want := "gumption serve: listen tcp " + busy.Addr().String(); !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
 	}
 }
 

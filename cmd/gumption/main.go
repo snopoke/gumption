@@ -1,6 +1,6 @@
 // Command gumption is the Gumption server and operator CLI.
 //
-// Subcommands are added by later features (sim, config, ...); see
+// Subcommands are added by later features; see
 // feature_list.json. This file keeps main tiny so the logic stays testable in
 // run.
 package main
@@ -22,12 +22,16 @@ Usage:
   gumption <command>
 
 Commands:
-  serve     serve the API and web UI (flags: --listen ADDR, default :8080)
+  serve     serve the API and web UI (flags: --config PATH, --listen ADDR)
   sim       generate synthetic task events (gumption sim -h; docs/sim.md)
   migrate   apply the PostgreSQL and ClickHouse migrations
-            (flags: --postgres DSN, --clickhouse DSN)
+            (flags: --config PATH, --postgres DSN, --clickhouse DSN)
+  config    validate: check the configuration and print it, secrets redacted
   version   print the version and exit
   help      show this help
+
+Configuration: one YAML file (--config PATH or $GUMPTION_CONFIG), every key
+overridable by a GUMPTION_* environment variable; see docs/configuration.md.
 `
 
 func main() {
@@ -44,6 +48,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return runMigrate(args[1:], stdout, stderr)
 		case "sim":
 			return runSim(args[1:], stdout, stderr)
+		case "config":
+			return runConfig(args[1:], stdout, stderr)
 		}
 	}
 	out, text, code := dispatch(args, stdout, stderr)

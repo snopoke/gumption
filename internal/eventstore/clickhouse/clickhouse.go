@@ -14,10 +14,6 @@ import (
 	_ "github.com/ClickHouse/clickhouse-go/v2"
 )
 
-// DefaultDSN is the database of the development compose file (compose.yaml),
-// over the native protocol.
-const DefaultDSN = "clickhouse://gumption:gumption@127.0.0.1:9000/gumption" //nolint:gosec // G101: the development-only credentials of compose.yaml
-
 // Open connects to ClickHouse and checks the connection with a ping.
 func Open(ctx context.Context, dsn string) (*sql.DB, error) {
 	if dsn == "" {

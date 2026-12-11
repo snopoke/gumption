@@ -43,6 +43,11 @@ ROOT = Path(__file__).resolve().parent.parent
 # Directories whose every file `just gen` writes. Add one with each generator.
 GENERATED_DIRS = ("internal/api/gen", "web/src/api/gen", "internal/metastore/postgres/sqlcgen")
 
+# Single files that `just gen` writes in full, outside the generated
+# directories: the configuration reference (m1-001), generated from the
+# Config struct by internal/platform/config/configref.
+GENERATED_FILES = ("docs/configuration.md",)
+
 # Installed dependencies a generator needs, linked into the copy (git ignores
 # them, so they are not copied): openapi-typescript runs from web/node_modules.
 LINKED_DIRS = ("web/node_modules",)
@@ -214,18 +219,38 @@ def false_claims(root: Path, gen_dirs: tuple[str, ...]) -> list[str]:
     return problems
 
 
+def compare_file(rel: str, root: Path, copy: Path) -> list[str]:
+    """Compare one generated file of the copy with the project's."""
+    regenerated, committed = copy / rel, root / rel
+    if not regenerated.is_file():
+        return [f"missing: {rel} is a generated file, but `just gen` no longer writes it"]
+    if not committed.is_file():
+        return [f"missing: {rel} (`just gen` writes it; the repo does not have it)"]
+    if regenerated.read_bytes() != committed.read_bytes():
+        return [f"stale: {rel} (differs from what `just gen` writes; never edit generated files)"]
+    return []
+
+
 def check(root: Path, gen_cmd: tuple[str, ...] = GEN_CMD,
           gen_dirs: tuple[str, ...] = GENERATED_DIRS,
-          linked: tuple[str, ...] = LINKED_DIRS) -> list[str]:
+          linked: tuple[str, ...] = LINKED_DIRS,
+          gen_files: tuple[str, ...] = GENERATED_FILES) -> list[str]:
     with tempfile.TemporaryDirectory(prefix="gen-check-") as tmp:
         copy = Path(tmp)
         copy_project(root, copy, linked)
+        # Remove the generated files from the copy, so a generator that stops
+        # writing one is reported instead of comparing the committed bytes
+        # with themselves.
+        for rel in gen_files:
+            (copy / rel).unlink(missing_ok=True)
         res = subprocess.run(list(gen_cmd), cwd=copy, capture_output=True, text=True)
         if res.returncode != 0:
             return [f"`{' '.join(gen_cmd)}` failed (exit {res.returncode}):\n{res.stdout}{res.stderr}"]
         problems = false_claims(root, gen_dirs)
         for d in gen_dirs:
             problems += compare(d, snapshot(copy / d), snapshot(root / d))
+        for rel in gen_files:
+            problems += compare_file(rel, root, copy)
         return problems
 
 
@@ -237,7 +262,7 @@ def main() -> int:
             print(f"  {p}", file=sys.stderr)
         print("Run `just gen` and commit the result.", file=sys.stderr)
         return 1
-    print(f"gen-check: ok ({', '.join(GENERATED_DIRS)} match `just gen`)")
+    print(f"gen-check: ok ({', '.join(GENERATED_DIRS + GENERATED_FILES)} match `just gen`)")
     return 0
 
 
