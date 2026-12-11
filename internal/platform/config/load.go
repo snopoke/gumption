@@ -247,6 +247,9 @@ func checkDSN(dsn string, schemes []string, keyValue bool) string {
 	if u.Host == "" {
 		return "has no host"
 	}
+	if u.User == nil && strings.Contains(dsn, "@") {
+		return "has an unescaped /, ? or # before its @: percent-encode them in the user name and password"
+	}
 	return ""
 }
 

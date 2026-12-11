@@ -44,7 +44,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 3 (fresh subagent): **Accept**, all rows 2, on b2ec18f; CI run 48379545983 green. Its optional notes: a narrow path allowlist in `.gitleaks.toml` would pass the canary (acceptable, the file is human-owned); pushes to `main` check floors only.
 - Lesson for agents: after reverting a mutation of a Python script, delete `scripts/__pycache__`. A revert with the same size and mtime second leaves a stale .pyc that Python keeps loading (it broke `just harness` here until removed).
 - Sandbox note: Docker Hub rate-limited image pulls (429); pulling `mirror.gcr.io/library/postgres:18-alpine` and `mirror.gcr.io/clickhouse/clickhouse-server:25.8` and tagging them works.
-- Narrow supporting fix: CI's `security` job (govulncheck) turned red on `main` too: 4 Go standard-library vulnerabilities (GO-2026-7052, -7051, -7049, -7038) in go1.27.4, fixed in go1.27.5. Bumped `mise.toml` and `go.mod` to 1.27.5; `just vulncheck` clean.
 - Next best step: see `session-handoff.md`.
 
 ### Session 019
@@ -69,7 +68,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 3: **Revise** (Correctness 1). Renaming `GUMPTION_INGEST_KEY` in `cmd/gumption/sim.go` passed docs drift because the existing env keys were not covered. Fixed with a content-based rule: when the set of `GUMPTION_*` literals in non-test Go code differs from the base, a changed Markdown line must name each added or removed key (tests and a canary). The "None yet." gotcha lines were also removed.
 - Review round 4: **Revise** (Correctness 1). Any Markdown line naming a key satisfied the env-key rule, including `claude-progress.md`, which every PR edits. Fixed after the round: only `README.md` and `docs/**/*.md` count, minus the record directories (progress, evidence, decisions, adr, harness, features). A test and the canary now name the key in the progress log and require exit 1. Also: oasdiff exit codes other than 1 are reported as "could not compare" rather than "breaks".
 - Stopped after 4 review rounds without Accept, as the builder brief requires. The round-4 fix is pushed but not reviewed. m0-010 stays `in_progress` and PR #38 stays a draft.
-- Narrow supporting fix: CI's `security` job (govulncheck) turned red on `main` too: 4 Go standard-library vulnerabilities (GO-2026-7052, -7051, -7049, -7038) in go1.27.4, fixed in go1.27.5. Bumped `mise.toml` and `go.mod` to 1.27.5; `just vulncheck` clean.
 - Next best step: see `session-handoff.md`.
 
 ### Session 020
@@ -80,7 +78,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Review round 5 (fresh subagent) on d330a23: **Accept**, all rows 2. It reproduced the round-4 scenario (key named only in record files exits 1; a `docs/sim.md` line makes it exit 0), re-ran oasdiff canaries in a throwaway clone, and confirmed reverting the round-4 fix turns the canaries red.
 - Completed: m0-010 set to `passing` with evidence pointing at d330a23 and run 48530115036. PR #38 marked ready; the owner merges it (`.github/workflows/ci.yml`).
 - Reviewer optional notes not taken (false positives only, never a missed key): `git grep -o` makes `MYGUMPTION_FOO` count as `GUMPTION_FOO`; a key named only in a Go comment counts. README line-length nit left.
-- Narrow supporting fix: CI's `security` job (govulncheck) turned red on `main` too: 4 Go standard-library vulnerabilities (GO-2026-7052, -7051, -7049, -7038) in go1.27.4, fixed in go1.27.5. Bumped `mise.toml` and `go.mod` to 1.27.5; `just vulncheck` clean.
 - Next best step: see `session-handoff.md`.
 
 ### Session 021
@@ -101,7 +98,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
 - Lesson for agents: require the failing recipe *and* the message. The first run's Go function-size canary failed `lint` on `unused`, not `funlen` (funlen counts body lines only); only the message check caught it.
 - Narrow supporting fix: `scripts/test_check_harness.py` assumed the M0 features were the first entries of `feature_list.json`; archiving M0 broke 3 tests. The test now copies `docs/features/*.json` into its temp repo and builds its dependency/cycle cases explicitly.
 - Not covered (no guardrail yet): performance gates (guardrail 7), the SDK fixture compatibility test (guardrail 4).
-- Narrow supporting fix: CI's `security` job (govulncheck) turned red on `main` too: 4 Go standard-library vulnerabilities (GO-2026-7052, -7051, -7049, -7038) in go1.27.4, fixed in go1.27.5. Bumped `mise.toml` and `go.mod` to 1.27.5; `just vulncheck` clean.
 - Next best step: see `session-handoff.md`.
 
 ### Session 022
@@ -120,5 +116,6 @@ add a session entry before you stop. Only the last 5 sessions stay here
   - Flags stay and override env (defaults < file < env < flags); empty env vars count as unset (as before); non-key `GUMPTION_*` vars are ignored (sim and `GUMPTION_CONFIG` use the prefix). A YAML key with no value keeps its default; lists, duplicates, merge keys are errors.
   - No default config path is searched: a file is read only when named.
   - The DSN defaults (compose dev credentials) moved from `postgres.DefaultDSN`/`clickhouse.DefaultDSN` (removed) to `platform.DefaultConfig`.
+- Review round 1 (fresh subagent, on 0da9141): **Revise** (Correctness 1, Handoff 1, others 2). Fixed: R1 a self-referencing alias (`a: &a {b: *a}`) or an alias bomb exhausted memory; aliases may now repeat scalars only, so loading is linear (tests with a time bound). R2 `postgres://u:12/secret@db/x` parsed with no user info and printed the password; `Redact` now redacts whole when an `@` is outside the parsed user info, and `validate` rejects that shape. R3 a progress bullet had been pasted into old sessions. Optional notes taken: dotted keys rejected, cmd tests clear `GUMPTION_*`, `just gen` removes its `.tmp` on failure, docs note the public dev defaults and percent-encoding.
 - Narrow supporting fix: CI's `security` job (govulncheck) turned red on `main` too: 4 Go standard-library vulnerabilities (GO-2026-7052, -7051, -7049, -7038) in go1.27.4, fixed in go1.27.5. Bumped `mise.toml` and `go.mod` to 1.27.5; `just vulncheck` clean.
 - Next best step: see `session-handoff.md`.

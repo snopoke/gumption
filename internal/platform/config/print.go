@@ -26,6 +26,13 @@ func Redact(v string) string {
 	if err != nil || u.Scheme == "" || u.Host == "" || u.Opaque != "" {
 		return Redacted
 	}
+	// An unescaped / ? or # in a password ends the authority early, so
+	// "postgres://u:12/secret@db/x" parses with no user and the password in
+	// the path. An "@" outside the user info means the parse cannot be
+	// trusted to have found the password.
+	if u.User == nil && strings.Contains(v, "@") {
+		return Redacted
+	}
 	if _, has := u.User.Password(); has {
 		u.User = url.UserPassword(u.User.Username(), Redacted)
 	}

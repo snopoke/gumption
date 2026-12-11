@@ -78,6 +78,7 @@ func TestServeAnswersHealthz(t *testing.T) {
 }
 
 func TestRunServeFlags(t *testing.T) {
+	clearConfigEnv(t)
 	tests := []struct {
 		name       string
 		args       []string
@@ -107,6 +108,7 @@ func TestRunServeFlags(t *testing.T) {
 }
 
 func TestRunServeReportsListenFailure(t *testing.T) {
+	clearConfigEnv(t)
 	busy, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

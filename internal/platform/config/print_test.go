@@ -23,6 +23,10 @@ func TestRedact(t *testing.T) {
 		{"postgres:hunter2@db", Redacted},
 		{"postgres://db/x?bad=%zz&password=hunter2", Redacted},
 		{"://hunter2", Redacted},
+		{"postgres://u:12/hunter2@db/x", Redacted},
+		{"postgres://u:12?hunter2@db/x", Redacted},
+		{"postgres://u:12#hunter2@db/x", Redacted},
+		{"postgres://u:p%2Fhunter2@db/x", "postgres://u:REDACTED@db/x"},
 	}
 	for _, tt := range tests {
 		if got := Redact(tt.in); got != tt.want {

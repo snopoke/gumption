@@ -145,6 +145,9 @@ func TestValidation(t *testing.T) {
 		{"clickhouse.dsn", "clickhouse://u:p@ch:9000/x", ""},
 		{"clickhouse.dsn", "https://ch:8443/x", ""},
 		{"clickhouse.dsn", "host=ch", "is not a URL"},
+		{"postgres.dsn", "postgres://u:12/secret@db/x", "has an unescaped /, ? or # before its @"},
+		{"clickhouse.dsn", "clickhouse://u:12?secret@ch/x", "has an unescaped /, ? or # before its @"},
+		{"postgres.dsn", "postgres://u:p%2Fs@db/x?options=a@b", ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.key+"="+tt.value, func(t *testing.T) {

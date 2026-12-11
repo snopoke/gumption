@@ -138,7 +138,8 @@ func envValue(environ []string, name string) string {
 // mappings become dotted keys, each scalar a value. It rejects what the
 // configuration cannot hold: several documents, a top level that is not a
 // mapping, lists, non-string keys, and a key written twice. A null value
-// sets nothing, so the key keeps its default. Unknown keys and bad values
+// sets nothing, so the key keeps its default. Aliases may repeat a scalar
+// only, so loading is linear in the file's size. Unknown keys and bad values
 // are left to config.Load, which reports every one of them.
 func yamlSettings(data []byte, name string) ([]config.Setting, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -185,9 +186,17 @@ func (f *flattener) fail(line int, format string, args ...any) {
 
 func (f *flattener) mapping(n *yaml.Node, prefix string) {
 	for i := 0; i+1 < len(n.Content); i += 2 {
-		k, v := resolve(n.Content[i]), resolve(n.Content[i+1])
-		if k.Kind != yaml.ScalarNode || k.Tag == "!!merge" || k.Value == "" {
-			f.fail(k.Line, "keys must be plain names (merge keys << are not supported)")
+		rawKey, rawValue := n.Content[i], n.Content[i+1]
+		k, v := resolve(rawKey), resolve(rawValue)
+		if k.Kind != yaml.ScalarNode || k.Tag == "!!merge" || k.Value == "" || strings.Contains(k.Value, ".") {
+			f.fail(rawKey.Line, "keys must be plain names without dots (merge keys << are not supported)")
+			continue
+		}
+		// An alias may only repeat a scalar. An alias to a mapping or list
+		// could refer to itself or expand exponentially (a "billion laughs"
+		// file), and the configuration never needs one.
+		if rawValue.Kind == yaml.AliasNode && v.Kind != yaml.ScalarNode {
+			f.fail(rawValue.Line, "%s: an alias (*name) may only repeat a single value, not a mapping or list", k.Value)
 			continue
 		}
 		path := k.Value

@@ -17,9 +17,10 @@ Later sources win:
    as unset;
 4. command flags that set a key, such as `gumption serve --listen`.
 
-The file is strict: an unknown key, a value of the wrong type, a list, or a
-key written twice is an error. A key with no value (`listen:`) keeps its
-default. Other `GUMPTION_*` variables that are not keys below are ignored by the
+The file is strict: an unknown key, a value of the wrong type, a list, a
+key written twice, or a dotted key (`server.listen:` at the top level) is an
+error. An anchor and alias (`&x`, `*x`) may repeat a single value, not a
+section. A key with no value (`listen:`) keeps its default. Other `GUMPTION_*` variables that are not keys below are ignored by the
 configuration (`GUMPTION_CONFIG`, `GUMPTION_INGEST_KEY` for `gumption sim`).
 
 ## Checking a configuration
@@ -50,7 +51,10 @@ clickhouse:
 ## Keys
 
 Types: `string`; `bool` (true or false); `integer`; `duration` (Go
-syntax: 30s, 5m, 1h30m). Secret keys are redacted when printed.
+syntax: 30s, 5m, 1h30m). Secret keys are redacted when printed. The
+secret defaults below are the public, development-only credentials of
+`compose.yaml`; set real ones in production. A password in a URL must
+percent-encode `/`, `?` and `#`.
 
 ### server
 

@@ -58,7 +58,7 @@ gen:
     go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
     cd web && node_modules/.bin/openapi-typescript ../api/openapi.yaml --output src/api/gen/schema.gen.ts
     sqlc generate --file sqlc.yaml
-    go run ./internal/platform/config/configref > docs/configuration.md.tmp
+    go run ./internal/platform/config/configref > docs/configuration.md.tmp || { rm -f docs/configuration.md.tmp; exit 1; }
     mv docs/configuration.md.tmp docs/configuration.md
 
 # Fail if generated code differs from what `just gen` writes (hand edits,

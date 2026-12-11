@@ -7,6 +7,7 @@ import (
 )
 
 func TestMigrateFlags(t *testing.T) {
+	clearConfigEnv(t)
 	tests := []struct {
 		name     string
 		args     []string
@@ -32,6 +33,7 @@ func TestMigrateFlags(t *testing.T) {
 }
 
 func TestMigrateDSNFromEnvironment(t *testing.T) {
+	clearConfigEnv(t)
 	// Without the flag, the DSN comes from the environment.
 	var stdout, stderr bytes.Buffer
 	t.Setenv("GUMPTION_POSTGRES_DSN", "::")
@@ -41,6 +43,7 @@ func TestMigrateDSNFromEnvironment(t *testing.T) {
 }
 
 func TestMigrateRejectsInvalidConfiguration(t *testing.T) {
+	clearConfigEnv(t)
 	t.Setenv("GUMPTION_CLICKHOUSE_DSN", "mysql://u:s3cret@ch/x")
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"migrate"}, &stdout, &stderr); code != 1 {

@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/snopoke/gumption/internal/platform"
 	"github.com/snopoke/gumption/internal/platform/config"
@@ -100,6 +102,25 @@ func TestConfigValidateWithoutFileUsesDefaults(t *testing.T) {
 	}
 }
 
+// aliasBomb returns a YAML file whose aliases would expand to width^depth
+// nodes if they were followed ("billion laughs").
+func aliasBomb(depth, width int) string {
+	var b strings.Builder
+	b.WriteString("l0: &l0 x\n")
+	for d := 1; d <= depth; d++ {
+		fmt.Fprintf(&b, "l%d: &l%d [", d, d)
+		for w := range width {
+			if w > 0 {
+				b.WriteString(", ")
+			}
+			fmt.Fprintf(&b, "*l%d", d-1)
+		}
+		b.WriteString("]\n")
+	}
+	fmt.Fprintf(&b, "server: *l%d\n", depth)
+	return b.String()
+}
+
 func TestConfigValidateRejectsInvalidFiles(t *testing.T) {
 	tests := []struct{ name, file, want string }{
 		{"unknown key", "server:\n  listn: ':80'\n", ":2: server.listn: unknown key (did you mean server.listen?)"},
@@ -113,11 +134,19 @@ func TestConfigValidateRejectsInvalidFiles(t *testing.T) {
 		{"two documents", "server: {}\n---\nserver: {}\n", "holds one YAML document"},
 		{"merge key", "base: &b {listen: ':80'}\nserver:\n  <<: *b\n", ":3: keys must be plain names"},
 		{"section as value", "server: ':80'\n", ":1: server: is a section, not a value"},
+		{"self-referencing alias", "a: &a {b: *a}\n", ":1: b: an alias (*name) may only repeat a single value"},
+		{"alias bomb", aliasBomb(8, 10), "an alias (*name) may only repeat a single value"},
+		{"dotted key", "\"server.listen\": ':81'\n", ":1: keys must be plain names without dots"},
+		{"secret with an unescaped slash", "postgres:\n  dsn: 'postgres://u:12/file-secret@db/x'\n", "has an unescaped /, ? or # before its @"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clearConfigEnv(t)
+			start := time.Now()
 			code, stdout, stderr := validate(t, "--config", writeConfig(t, tt.file))
+			if d := time.Since(start); d > 5*time.Second {
+				t.Errorf("validate took %v; a small file must load at once", d)
+			}
 			if code != 1 {
 				t.Errorf("exit code = %d, want 1", code)
 			}
