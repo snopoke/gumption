@@ -40,7 +40,7 @@ type ServerConfig struct {
 
 // PostgresConfig configures the metadata store.
 type PostgresConfig struct {
-	DSN string `config:"dsn" secret:"true" doc:"PostgreSQL connection string: a postgres:// URL or key=value pairs. The default is the development database of compose.yaml."`
+	DSN string `config:"dsn" secret:"true" doc:"PostgreSQL connection string: a postgres:// URL (no host: a Unix socket) or key=value pairs. The default is the development database of compose.yaml."`
 }
 
 // ClickHouseConfig configures the event store.

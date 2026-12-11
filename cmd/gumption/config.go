@@ -108,19 +108,54 @@ func loadConfig(path string, environ []string, flags []config.Setting) (*config.
 		path = envValue(environ, platform.ConfigFileEnv)
 	}
 	var settings []config.Setting
+	var fileProblems []string
 	if path != "" {
-		data, err := os.ReadFile(path) //nolint:gosec // G304: the operator names their own configuration file
+		data, err := readConfigFile(path)
 		if err != nil {
-			return nil, fmt.Errorf("configuration file: %w", err)
+			return nil, err
 		}
-		settings, err = yamlSettings(data, path)
+		settings, fileProblems, err = yamlSettings(data, path)
 		if err != nil {
 			return nil, err
 		}
 	}
 	settings = append(settings, config.EnvSettings(environ)...)
 	settings = append(settings, flags...)
-	return config.Load(settings)
+	eff, err := config.Load(settings)
+	if len(fileProblems) == 0 {
+		return eff, err
+	}
+	// Report the file's structural problems and the value problems together.
+	lines := fileProblems
+	var ce *config.Error
+	if errors.As(err, &ce) {
+		for _, p := range ce.Problems {
+			lines = append(lines, p.String())
+		}
+	}
+	return nil, fmt.Errorf("invalid configuration:\n  %s", strings.Join(lines, "\n  "))
+}
+
+// maxConfigSize bounds the configuration file, so a wrong path (a log, a
+// disk image) fails at once instead of filling memory.
+const maxConfigSize = 1 << 20
+
+// readConfigFile reads the configuration file, refusing one over
+// maxConfigSize.
+func readConfigFile(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: the operator names their own configuration file
+	if err != nil {
+		return nil, fmt.Errorf("configuration file: %w", err)
+	}
+	defer func() { _ = f.Close() }() //nolint:errcheck // read-only file; a close error loses nothing
+	data, err := io.ReadAll(io.LimitReader(f, maxConfigSize+1))
+	if err != nil {
+		return nil, fmt.Errorf("configuration file: %w", err)
+	}
+	if len(data) > maxConfigSize {
+		return nil, fmt.Errorf("configuration file %s: larger than 1 MiB", path)
+	}
+	return data, nil
 }
 
 // envValue returns the last value of name in environ (os.Environ form).
@@ -140,36 +175,35 @@ func envValue(environ []string, name string) string {
 // mapping, lists, non-string keys, and a key written twice. A null value
 // sets nothing, so the key keeps its default. Aliases may repeat a scalar
 // only, so loading is linear in the file's size. Unknown keys and bad values
-// are left to config.Load, which reports every one of them.
-func yamlSettings(data []byte, name string) ([]config.Setting, error) {
+// are left to config.Load. It returns the settings it could read, the
+// structural problems (each "file:line: message"), and an error only when
+// the file cannot be read as a configuration at all.
+func yamlSettings(data []byte, name string) (settings []config.Setting, problems []string, err error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
 		if errors.Is(err, io.EOF) {
-			return nil, nil // an empty file sets nothing
+			return nil, nil, nil // an empty file sets nothing
 		}
-		return nil, fmt.Errorf("%s: %w", name, err)
+		return nil, nil, fmt.Errorf("%s: %w", name, err)
 	}
 	var extra yaml.Node
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%s: a configuration file holds one YAML document", name)
+		return nil, nil, fmt.Errorf("%s: a configuration file holds one YAML document", name)
 	}
 	if len(doc.Content) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	root := resolve(doc.Content[0])
 	if root.Kind == yaml.ScalarNode && root.Tag == "!!null" {
-		return nil, nil // only comments, or an explicit null
+		return nil, nil, nil // only comments, or an explicit null
 	}
 	if root.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("%s:%d: the top level must be a mapping of sections (server:, postgres:, ...)", name, root.Line)
+		return nil, nil, fmt.Errorf("%s:%d: the top level must be a mapping of sections (server:, postgres:, ...)", name, root.Line)
 	}
 	f := flattener{name: name, seen: map[string]int{}}
 	f.mapping(root, "")
-	if len(f.errs) > 0 {
-		return nil, fmt.Errorf("invalid configuration file:\n  %s", strings.Join(f.errs, "\n  "))
-	}
-	return f.out, nil
+	return f.out, f.errs, nil
 }
 
 // flattener walks a YAML mapping, collecting settings and every problem.
@@ -203,12 +237,13 @@ func (f *flattener) mapping(n *yaml.Node, prefix string) {
 		if prefix != "" {
 			path = prefix + "." + k.Value
 		}
+		// Positions are the key's and value's own lines, not their anchors'.
 		if first, dup := f.seen[path]; dup {
-			f.fail(k.Line, "%s is written twice (first on line %d)", path, first)
+			f.fail(rawKey.Line, "%s is written twice (first on line %d)", path, first)
 			continue
 		}
-		f.seen[path] = k.Line
-		f.value(v, path, k.Line)
+		f.seen[path] = rawKey.Line
+		f.value(v, path, rawValue.Line)
 	}
 }
 
@@ -220,7 +255,7 @@ func (f *flattener) value(v *yaml.Node, path string, line int) {
 		if v.Tag == "!!null" {
 			return // no value: keep the default
 		}
-		f.out = append(f.out, config.Setting{Key: path, Value: v.Value, Origin: f.name + ":" + strconv.Itoa(v.Line)})
+		f.out = append(f.out, config.Setting{Key: path, Value: v.Value, Origin: f.name + ":" + strconv.Itoa(line)})
 	case yaml.SequenceNode:
 		f.fail(line, "%s: lists are not supported", path)
 	case yaml.DocumentNode, yaml.AliasNode:

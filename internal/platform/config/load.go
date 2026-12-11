@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/url"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -201,10 +202,10 @@ func validate(c platform.Config) []Problem {
 	if msg := checkListen(c.Server.Listen); msg != "" {
 		add("server.listen", msg)
 	}
-	if msg := checkDSN(c.Postgres.DSN, []string{"postgres", "postgresql"}, true); msg != "" {
+	if msg := checkDSN(c.Postgres.DSN, postgresDSN); msg != "" {
 		add("postgres.dsn", msg)
 	}
-	if msg := checkDSN(c.ClickHouse.DSN, []string{"clickhouse", "tcp", "http", "https"}, false); msg != "" {
+	if msg := checkDSN(c.ClickHouse.DSN, clickhouseDSN); msg != "" {
 		add("clickhouse.dsn", msg)
 	}
 	return out
@@ -222,33 +223,50 @@ func checkListen(addr string) string {
 	return ""
 }
 
-// checkDSN requires a non-empty connection string that, written as a URL,
-// has one of schemes and a host. With keyValue, a string that is not a URL
-// is accepted (PostgreSQL's key=value form). The DSN is secret, so the
-// messages name only its scheme.
-func checkDSN(dsn string, schemes []string, keyValue bool) string {
-	want := "want a " + strings.Join(schemes, "://, ") + ":// URL"
+// dsnRules says what a connection string may look like.
+type dsnRules struct {
+	schemes  []string
+	keyValue bool // also accept key=value pairs (PostgreSQL)
+	needHost bool // a URL must name a host (PostgreSQL may use a Unix socket: postgres:///db)
+}
+
+var (
+	postgresDSN   = dsnRules{schemes: []string{"postgres", "postgresql"}, keyValue: true}
+	clickhouseDSN = dsnRules{schemes: []string{"clickhouse", "tcp", "http", "https"}, needHost: true}
+)
+
+// urlPrefix matches a string that starts as a URL: a scheme, then "://".
+var urlPrefix = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+
+// checkDSN checks a connection string against rules. The DSN is secret, so
+// the messages name at most its scheme.
+func checkDSN(dsn string, rules dsnRules) string {
+	want := "want a " + strings.Join(rules.schemes, "://, ") + ":// URL"
 	if strings.TrimSpace(dsn) == "" {
 		return "must not be empty"
 	}
-	if !strings.Contains(dsn, "://") {
-		if keyValue {
-			return ""
+	if !urlPrefix.MatchString(dsn) {
+		if !rules.keyValue {
+			return "is not a URL: " + want
 		}
-		return "is not a URL: " + want
+		// key=value form: pgx needs name=value pairs from the first field.
+		if !strings.Contains(strings.Fields(dsn)[0], "=") {
+			return "is neither a postgres:// URL nor key=value pairs (host=... dbname=...)"
+		}
+		return ""
 	}
 	u, err := url.Parse(dsn)
 	if err != nil {
 		return "is not a valid URL: " + want
 	}
-	if !slices.Contains(schemes, u.Scheme) {
+	if !slices.Contains(rules.schemes, u.Scheme) {
 		return fmt.Sprintf("has the scheme %q: %s", u.Scheme, want)
 	}
-	if u.Host == "" {
+	if rules.needHost && u.Host == "" {
 		return "has no host"
 	}
 	if u.User == nil && strings.Contains(dsn, "@") {
-		return "has an unescaped /, ? or # before its @: percent-encode them in the user name and password"
+		return "has an @ but no user info before the host: percent-encode / ? # and @ in the user name, password and query"
 	}
 	return ""
 }

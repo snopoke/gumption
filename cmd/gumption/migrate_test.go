@@ -17,7 +17,8 @@ func TestMigrateFlags(t *testing.T) {
 		{"help", []string{"migrate", "-h"}, 0, "-postgres DSN"},
 		{"unknown flag", []string{"migrate", "--nope"}, 2, "flag provided but not defined"},
 		{"extra argument", []string{"migrate", "up"}, 2, `unexpected argument "up"`},
-		{"bad postgres DSN", []string{"migrate", "--postgres", "::"}, 1, "gumption migrate: postgres:"},
+		{"invalid postgres DSN", []string{"migrate", "--postgres", "::"}, 1, "--postgres: postgres.dsn: is neither a postgres:// URL nor key=value pairs"},
+		{"unusable postgres DSN", []string{"migrate", "--postgres", "host=db port=notaport"}, 1, "gumption migrate: postgres:"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -36,7 +37,7 @@ func TestMigrateDSNFromEnvironment(t *testing.T) {
 	clearConfigEnv(t)
 	// Without the flag, the DSN comes from the environment.
 	var stdout, stderr bytes.Buffer
-	t.Setenv("GUMPTION_POSTGRES_DSN", "::")
+	t.Setenv("GUMPTION_POSTGRES_DSN", "host=db port=notaport")
 	if code := run([]string{"migrate"}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "postgres:") {
 		t.Errorf("exit %d, stderr %q; want the bad DSN from GUMPTION_POSTGRES_DSN to fail", code, stderr.String())
 	}

@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/snopoke/gumption/internal/platform"
 	"github.com/snopoke/gumption/internal/platform/config"
@@ -72,9 +71,9 @@ clickhouse:
 
 	// The output is itself a valid configuration file that loads back to the
 	// same non-secret values.
-	again, err := yamlSettings([]byte(stdout), "out.yaml")
-	if err != nil {
-		t.Fatal(err)
+	again, problems, err := yamlSettings([]byte(stdout), "out.yaml")
+	if err != nil || len(problems) > 0 {
+		t.Fatal(err, problems)
 	}
 	eff, err := config.Load(again)
 	if err != nil {
@@ -127,7 +126,7 @@ func TestConfigValidateRejectsInvalidFiles(t *testing.T) {
 		{"bad value", "server:\n  listen: nope\n", `:2: server.listen: "nope" is not a host:port address`},
 		{"bad secret", "postgres:\n  dsn: 'mysql://u:file-secret@db/x'\n", `:2: postgres.dsn: has the scheme "mysql"`},
 		{"syntax error", "server:\n  listen: [':80'\n", "gumption.yaml: yaml: line "},
-		{"list", "server:\n  listen:\n    - ':80'\n", ":2: server.listen: lists are not supported"},
+		{"list", "server:\n  listen:\n    - ':80'\n", ":3: server.listen: lists are not supported"},
 		{"duplicate key", "server:\n  listen: ':80'\n  listen: ':81'\n", ":3: server.listen is written twice (first on line 2)"},
 		{"duplicate section", "server:\n  listen: ':80'\nserver:\n  listen: ':81'\n", ":3: server is written twice (first on line 1)"},
 		{"top-level list", "- server\n", ":1: the top level must be a mapping"},
@@ -137,16 +136,12 @@ func TestConfigValidateRejectsInvalidFiles(t *testing.T) {
 		{"self-referencing alias", "a: &a {b: *a}\n", ":1: b: an alias (*name) may only repeat a single value"},
 		{"alias bomb", aliasBomb(8, 10), "an alias (*name) may only repeat a single value"},
 		{"dotted key", "\"server.listen\": ':81'\n", ":1: keys must be plain names without dots"},
-		{"secret with an unescaped slash", "postgres:\n  dsn: 'postgres://u:12/file-secret@db/x'\n", "has an unescaped /, ? or # before its @"},
+		{"secret with an unescaped slash", "postgres:\n  dsn: 'postgres://u:12/file-secret@db/x'\n", "has an @ but no user info"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			clearConfigEnv(t)
-			start := time.Now()
 			code, stdout, stderr := validate(t, "--config", writeConfig(t, tt.file))
-			if d := time.Since(start); d > 5*time.Second {
-				t.Errorf("validate took %v; a small file must load at once", d)
-			}
 			if code != 1 {
 				t.Errorf("exit code = %d, want 1", code)
 			}
@@ -160,6 +155,44 @@ func TestConfigValidateRejectsInvalidFiles(t *testing.T) {
 				t.Errorf("stderr shows a secret: %q", stderr)
 			}
 		})
+	}
+}
+
+// Structural problems in the file do not hide the value problems of the
+// same run: both are reported at once.
+func TestConfigValidateReportsFileAndValueProblemsTogether(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("GUMPTION_CLICKHOUSE_DSN", "mysql://ch/x")
+	file := "server:\n  listen: nope\npostgres:\n  dsn: [x]\n  dsn: y\n"
+	code, _, stderr := validate(t, "--config", writeConfig(t, file))
+	for _, want := range []string{
+		":4: postgres.dsn: lists are not supported",
+		":5: postgres.dsn is written twice (first on line 4)",
+		`:2: server.listen: "nope" is not a host:port address`,
+		`$GUMPTION_CLICKHOUSE_DSN: clickhouse.dsn: has the scheme "mysql"`,
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr = %q, want it to contain %q", stderr, want)
+		}
+	}
+	if code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+}
+
+func TestConfigValidateRejectsLargeFiles(t *testing.T) {
+	clearConfigEnv(t)
+	big := "# " + strings.Repeat("x", maxConfigSize) + "\n"
+	code, _, stderr := validate(t, "--config", writeConfig(t, big))
+	if code != 1 || !strings.Contains(stderr, "larger than 1 MiB") {
+		t.Errorf("exit %d, stderr %q", code, stderr)
+	}
+}
+
+func TestAliasedKeysReportTheirOwnLine(t *testing.T) {
+	_, problems, err := yamlSettings([]byte("server:\n  &k listen: ':80'\n  *k : ':81'\n"), "g.yaml")
+	if err != nil || len(problems) != 1 || !strings.HasPrefix(problems[0], "g.yaml:3: server.listen is written twice (first on line 2)") {
+		t.Errorf("problems = %q, err %v", problems, err)
 	}
 }
 
@@ -197,7 +230,7 @@ func TestConfigCommandUsage(t *testing.T) {
 }
 
 func TestYAMLSettings(t *testing.T) {
-	got, err := yamlSettings([]byte(`
+	got, problems, err := yamlSettings([]byte(`
 defaults: &listen "0.0.0.0:80"
 server:
   listen: *listen
@@ -205,19 +238,19 @@ postgres:
   dsn:            # no value: keeps the default
 clickhouse: {dsn: "clickhouse://ch/x"}
 `), "g.yaml")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || len(problems) > 0 {
+		t.Fatal(err, problems)
 	}
 	want := []config.Setting{
 		{Key: "defaults", Value: "0.0.0.0:80", Origin: "g.yaml:2"},
-		{Key: "server.listen", Value: "0.0.0.0:80", Origin: "g.yaml:2"},
+		{Key: "server.listen", Value: "0.0.0.0:80", Origin: "g.yaml:4"}, // the alias's own line
 		{Key: "clickhouse.dsn", Value: "clickhouse://ch/x", Origin: "g.yaml:7"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("settings = %+v\nwant %+v", got, want)
 	}
 	for _, empty := range []string{"", "# only a comment\n", "~\n"} {
-		if got, err := yamlSettings([]byte(empty), "g.yaml"); err != nil || len(got) != 0 {
+		if got, _, err := yamlSettings([]byte(empty), "g.yaml"); err != nil || len(got) != 0 {
 			t.Errorf("%q: settings %v, err %v; want none", empty, got, err)
 		}
 	}

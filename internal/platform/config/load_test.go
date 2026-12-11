@@ -140,13 +140,17 @@ func TestValidation(t *testing.T) {
 		{"postgres.dsn", "postgresql://db/x", ""},
 		{"postgres.dsn", "host=db user=u password=p dbname=x", ""},
 		{"postgres.dsn", "   ", "must not be empty"},
-		{"postgres.dsn", "postgres:///x", "has no host"},
+		{"postgres.dsn", "postgres:///x", ""},
+		{"postgres.dsn", "postgres:///gumption?host=/var/run/postgresql", ""},
+		{"postgres.dsn", "gumption:hunter2@db:5432/x", "is neither a postgres:// URL nor key=value pairs"},
+		{"postgres.dsn", "host=db password=a://b", ""},
+		{"clickhouse.dsn", "clickhouse:///x", "has no host"},
 		{"postgres.dsn", "postgres://u:p@db/%zz", "is not a valid URL"},
 		{"clickhouse.dsn", "clickhouse://u:p@ch:9000/x", ""},
 		{"clickhouse.dsn", "https://ch:8443/x", ""},
 		{"clickhouse.dsn", "host=ch", "is not a URL"},
-		{"postgres.dsn", "postgres://u:12/secret@db/x", "has an unescaped /, ? or # before its @"},
-		{"clickhouse.dsn", "clickhouse://u:12?secret@ch/x", "has an unescaped /, ? or # before its @"},
+		{"postgres.dsn", "postgres://u:12/secret@db/x", "has an @ but no user info"},
+		{"clickhouse.dsn", "clickhouse://u:12?secret@ch/x", "has an @ but no user info"},
 		{"postgres.dsn", "postgres://u:p%2Fs@db/x?options=a@b", ""},
 	}
 	for _, tt := range tests {
@@ -157,6 +161,8 @@ func TestValidation(t *testing.T) {
 				t.Errorf("err = %v, want valid", err)
 			case tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)):
 				t.Errorf("err = %v, want it to contain %q", err, tt.want)
+			case err != nil && strings.Contains(err.Error(), "hunter2"):
+				t.Errorf("err shows the secret: %v", err)
 			}
 		})
 	}
