@@ -38,7 +38,11 @@ and `cmd/gumption` may import (ADR 0002).
   migration's CHECK enforce the same rule (`TestProjectConstraintsInSchema`).
 - Every time the store writes or compares comes from its clock (`WithClock`),
   truncated to microseconds (PostgreSQL's precision), in UTC. IDs are UUIDv7
-  from PostgreSQL's `uuidv7()`.
+  from PostgreSQL's `uuidv7()`, so the minimum server is PostgreSQL 18
+  (`TestMigrateRoundTrip`, `docs/dev/databases.md`).
+- Rotate and revoke are scoped to a project (`WHERE id AND project_id`): a key
+  of another project is `ErrNotFound`. API handlers pass the `{project}` of
+  the path. `TestIngestKeyCrossProject`.
 - sqlc output is generated, never hand-edited (`just gen-check`); migrations under `schema/` are human-owned.
 - Migrations run behind the advisory lock `postgres.MigrationLockKey`, held for
   the PostgreSQL migrations and every step passed to `Migrate` (cmd passes the

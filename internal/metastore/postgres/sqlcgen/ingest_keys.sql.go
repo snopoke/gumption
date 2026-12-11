@@ -94,12 +94,17 @@ func (q *Queries) ExpireIngestKey(ctx context.Context, arg ExpireIngestKeyParams
 
 const ingestKeyForUpdate = `-- name: IngestKeyForUpdate :one
 SELECT id, project_id, name, hint, key_hash, created_at, expires_at, revoked_at
-FROM ingest_keys WHERE id = $1 FOR UPDATE
+FROM ingest_keys WHERE id = $1 AND project_id = $2 FOR UPDATE
 `
 
+type IngestKeyForUpdateParams struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+}
+
 // Locks the key's row, so two rotations of one key are serialised.
-func (q *Queries) IngestKeyForUpdate(ctx context.Context, id uuid.UUID) (IngestKey, error) {
-	row := q.db.QueryRow(ctx, ingestKeyForUpdate, id)
+func (q *Queries) IngestKeyForUpdate(ctx context.Context, arg IngestKeyForUpdateParams) (IngestKey, error) {
+	row := q.db.QueryRow(ctx, ingestKeyForUpdate, arg.ID, arg.ProjectID)
 	var i IngestKey
 	err := row.Scan(
 		&i.ID,
@@ -150,17 +155,19 @@ func (q *Queries) ListIngestKeys(ctx context.Context, projectID uuid.UUID) ([]In
 }
 
 const revokeIngestKey = `-- name: RevokeIngestKey :execrows
-UPDATE ingest_keys SET revoked_at = COALESCE(revoked_at, $1) WHERE id = $2
+UPDATE ingest_keys SET revoked_at = COALESCE(revoked_at, $1)
+WHERE id = $2 AND project_id = $3
 `
 
 type RevokeIngestKeyParams struct {
 	RevokedAt *time.Time
 	ID        uuid.UUID
+	ProjectID uuid.UUID
 }
 
 // Revoking twice keeps the first time.
 func (q *Queries) RevokeIngestKey(ctx context.Context, arg RevokeIngestKeyParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeIngestKey, arg.RevokedAt, arg.ID)
+	result, err := q.db.Exec(ctx, revokeIngestKey, arg.RevokedAt, arg.ID, arg.ProjectID)
 	if err != nil {
 		return 0, err
 	}

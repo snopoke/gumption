@@ -86,7 +86,10 @@ type ProjectStore interface {
 }
 
 // IngestKeyStore manages ingest keys. Times (creation, expiry, whether a key
-// is active) come from the store's clock.
+// is active) come from the store's clock. Rotate and revoke take the key's
+// project as well as its ID: a key of another project is ErrNotFound, so a
+// handler for /projects/{p}/ingest-keys/{id} cannot reach another project's
+// key by its ID.
 type IngestKeyStore interface {
 	// CreateIngestKey creates a key for the project. ErrNotFound if there is
 	// no such project; ErrInvalid if the name breaks ValidateKeyName.
@@ -96,12 +99,13 @@ type IngestKeyStore interface {
 	// clients can move to the new key without dropping events. A key is
 	// rotated once: ErrConflict if it is revoked, expired, or already rotated
 	// (it has an expiry), so a repeated request cannot leave a second live
-	// successor whose secret nobody saw. ErrNotFound for an unknown key;
+	// successor whose secret nobody saw. ErrNotFound for an unknown key or one
+	// of another project;
 	// ErrInvalid if overlap is outside [0, MaxRotationOverlap].
-	RotateIngestKey(ctx context.Context, keyID uuid.UUID, overlap time.Duration) (NewIngestKey, error)
+	RotateIngestKey(ctx context.Context, projectID, keyID uuid.UUID, overlap time.Duration) (NewIngestKey, error)
 	// RevokeIngestKey stops the key authenticating now. Revoking a revoked
-	// key is a no-op. ErrNotFound for an unknown key.
-	RevokeIngestKey(ctx context.Context, keyID uuid.UUID) error
+	// key is a no-op. ErrNotFound for an unknown key or one of another project.
+	RevokeIngestKey(ctx context.Context, projectID, keyID uuid.UUID) error
 	// ListIngestKeys returns the project's keys, active or not, oldest first
 	// (an empty list for an unknown project).
 	ListIngestKeys(ctx context.Context, projectID uuid.UUID) ([]IngestKey, error)

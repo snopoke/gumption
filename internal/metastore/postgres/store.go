@@ -116,14 +116,14 @@ func (s *Store) createKey(ctx context.Context, q *sqlcgen.Queries, projectID uui
 }
 
 // RotateIngestKey implements metastore.IngestKeyStore.
-func (s *Store) RotateIngestKey(ctx context.Context, keyID uuid.UUID, overlap time.Duration) (metastore.NewIngestKey, error) {
+func (s *Store) RotateIngestKey(ctx context.Context, projectID, keyID uuid.UUID, overlap time.Duration) (metastore.NewIngestKey, error) {
 	if overlap < 0 || overlap > metastore.MaxRotationOverlap {
 		return metastore.NewIngestKey{}, fmt.Errorf("%w: rotation overlap %s is outside [0, %s]",
 			metastore.ErrInvalid, overlap, metastore.MaxRotationOverlap)
 	}
 	var created metastore.NewIngestKey
 	err := s.inTx(ctx, func(q *sqlcgen.Queries) error {
-		row, err := q.IngestKeyForUpdate(ctx, keyID)
+		row, err := q.IngestKeyForUpdate(ctx, sqlcgen.IngestKeyForUpdateParams{ID: keyID, ProjectID: projectID})
 		if err != nil {
 			return mapError(err, "ingest key "+keyID.String())
 		}
@@ -147,9 +147,9 @@ func (s *Store) RotateIngestKey(ctx context.Context, keyID uuid.UUID, overlap ti
 }
 
 // RevokeIngestKey implements metastore.IngestKeyStore.
-func (s *Store) RevokeIngestKey(ctx context.Context, keyID uuid.UUID) error {
+func (s *Store) RevokeIngestKey(ctx context.Context, projectID, keyID uuid.UUID) error {
 	now := s.clock()
-	n, err := s.q.RevokeIngestKey(ctx, sqlcgen.RevokeIngestKeyParams{ID: keyID, RevokedAt: &now})
+	n, err := s.q.RevokeIngestKey(ctx, sqlcgen.RevokeIngestKeyParams{ID: keyID, ProjectID: projectID, RevokedAt: &now})
 	if err != nil {
 		return mapError(err, "revoke ingest key "+keyID.String())
 	}

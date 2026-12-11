@@ -12,7 +12,8 @@ Run on 2026-12-11 by the builder (`sk/awesome-euler-gd5xs6`, PR #43).
 | Mutation check | the `expires_at` condition removed from `ActiveIngestKeyByHash` (generated file, edited temporarily and restored) | both rotation tests fail |
 | Mutation check (review round 1) | `FOR UPDATE` removed from `IngestKeyForUpdate`; `go test -tags integration -count=3 -run TestRotationLocksTheKeyRow` | fails 3/3 (rotation succeeds on a key revoked while it waited) |
 | Coverage | `just test-integration && just coverage origin/main` | `internal/metastore` 88.5% (79.6% at the base); all floors met |
-| CI | run 48848649867 on 8a09089 | check, integration, e2e, security, verify green |
+| CI | run 48848649867 on 8a09089; run 48854643654 on e384a2a (round 1 fixes) | check, integration, e2e, security, verify green |
+| Project scoping (round 2) | `TestIngestKeyCrossProject`; mutation: `project_id` condition dropped from both queries | fails |
 
 ## D-012: contract and secrets canaries through `just check`
 

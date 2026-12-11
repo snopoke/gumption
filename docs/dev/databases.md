@@ -62,6 +62,9 @@ comes with the feature that first gives `serve` a database.
 
 ## PostgreSQL tables
 
+Gumption needs **PostgreSQL 18 or later**: IDs default to `uuidv7()`, which
+PostgreSQL added in 18 (`TestMigrateRoundTrip` checks the server version).
+
 | Table | Migration | Holds |
 | --- | --- | --- |
 | `projects` | `00002_projects_ingest_keys.sql` | ID (UUIDv7), slug (a DNS label, never UUID-shaped), name |

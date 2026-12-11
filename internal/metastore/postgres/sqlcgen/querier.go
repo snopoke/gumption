@@ -17,7 +17,7 @@ type Querier interface {
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
 	ExpireIngestKey(ctx context.Context, arg ExpireIngestKeyParams) error
 	// Locks the key's row, so two rotations of one key are serialised.
-	IngestKeyForUpdate(ctx context.Context, id uuid.UUID) (IngestKey, error)
+	IngestKeyForUpdate(ctx context.Context, arg IngestKeyForUpdateParams) (IngestKey, error)
 	ListIngestKeys(ctx context.Context, projectID uuid.UUID) ([]IngestKey, error)
 	ProjectByID(ctx context.Context, id uuid.UUID) (Project, error)
 	ProjectBySlug(ctx context.Context, slug string) (Project, error)

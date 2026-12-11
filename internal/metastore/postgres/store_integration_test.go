@@ -205,7 +205,7 @@ func TestIngestKeyRotationOverlap(t *testing.T) {
 
 	clock.advance(time.Minute)
 	rotatedAt := clock.now().Truncate(time.Microsecond)
-	fresh, err := s.RotateIngestKey(ctx, old.ID, time.Hour)
+	fresh, err := s.RotateIngestKey(ctx, p.ID, old.ID, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestIngestKeyRotationOverlap(t *testing.T) {
 		t.Errorf("old key ExpiresAt = %v, want %s", keys[0].ExpiresAt, want)
 	}
 
-	_, err = s.RotateIngestKey(ctx, old.ID, time.Hour)
+	_, err = s.RotateIngestKey(ctx, p.ID, old.ID, time.Hour)
 	wantErr(t, "rotate an expired key", err, metastore.ErrConflict)
 }
 
@@ -250,7 +250,7 @@ func TestIngestKeyRotationEdges(t *testing.T) {
 
 	// Overlap 0: the old key stops at once.
 	k := mustKey(t, s, p.ID, "")
-	k2, err := s.RotateIngestKey(ctx, k.ID, 0)
+	k2, err := s.RotateIngestKey(ctx, p.ID, k.ID, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,13 +260,13 @@ func TestIngestKeyRotationEdges(t *testing.T) {
 
 	// A key is rotated once: rotating it again inside its window (a repeated
 	// request) is refused and leaves its expiry and the key list unchanged.
-	k3, err := s.RotateIngestKey(ctx, k2.ID, 2*time.Hour)
+	k3, err := s.RotateIngestKey(ctx, p.ID, k2.ID, 2*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	firstEnd := clock.now().Truncate(time.Microsecond).Add(2 * time.Hour)
 	clock.advance(time.Hour)
-	_, err = s.RotateIngestKey(ctx, k2.ID, 24*time.Hour)
+	_, err = s.RotateIngestKey(ctx, p.ID, k2.ID, 24*time.Hour)
 	wantErr(t, "rotate a key in its overlap window", err, metastore.ErrConflict)
 	keys, err := s.ListIngestKeys(ctx, p.ID)
 	if err != nil || len(keys) != 3 {
@@ -283,10 +283,10 @@ func TestIngestKeyRotationEdges(t *testing.T) {
 	}
 
 	for _, d := range []time.Duration{-time.Second, metastore.MaxRotationOverlap + time.Second} {
-		_, err = s.RotateIngestKey(ctx, k3.ID, d)
+		_, err = s.RotateIngestKey(ctx, p.ID, k3.ID, d)
 		wantErr(t, "overlap "+d.String(), err, metastore.ErrInvalid)
 	}
-	_, err = s.RotateIngestKey(ctx, uuid.Must(uuid.NewV7()), time.Hour)
+	_, err = s.RotateIngestKey(ctx, p.ID, uuid.Must(uuid.NewV7()), time.Hour)
 	wantErr(t, "rotate an unknown key", err, metastore.ErrNotFound)
 }
 
@@ -297,23 +297,45 @@ func TestIngestKeyRevoke(t *testing.T) {
 	k := mustKey(t, s, p.ID, "")
 	revokedAt := clock.now().Truncate(time.Microsecond)
 
-	if err := s.RevokeIngestKey(ctx, k.ID); err != nil {
+	if err := s.RevokeIngestKey(ctx, p.ID, k.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := authenticates(t, s, k.Secret); ok {
 		t.Fatal("revoked key still authenticates")
 	}
 	clock.advance(time.Hour)
-	if err := s.RevokeIngestKey(ctx, k.ID); err != nil {
+	if err := s.RevokeIngestKey(ctx, p.ID, k.ID); err != nil {
 		t.Fatalf("second revoke: %v", err)
 	}
 	keys, err := s.ListIngestKeys(ctx, p.ID)
 	if err != nil || len(keys) != 1 || keys[0].RevokedAt == nil || !keys[0].RevokedAt.Equal(revokedAt) {
 		t.Fatalf("ListIngestKeys = %+v, %v; want RevokedAt kept at %s", keys, err, revokedAt)
 	}
-	_, err = s.RotateIngestKey(ctx, k.ID, time.Hour)
+	_, err = s.RotateIngestKey(ctx, p.ID, k.ID, time.Hour)
 	wantErr(t, "rotate a revoked key", err, metastore.ErrConflict)
-	wantErr(t, "revoke an unknown key", s.RevokeIngestKey(ctx, uuid.Must(uuid.NewV7())), metastore.ErrNotFound)
+	wantErr(t, "revoke an unknown key", s.RevokeIngestKey(ctx, p.ID, uuid.Must(uuid.NewV7())), metastore.ErrNotFound)
+}
+
+// TestIngestKeyCrossProject: a key cannot be rotated or revoked through
+// another project, so a handler that passes the path's project cannot reach
+// another project's key by its ID.
+func TestIngestKeyCrossProject(t *testing.T) {
+	ctx := t.Context()
+	s, _ := newStore(t)
+	mine := mustProject(t, s, "mine")
+	theirs := mustProject(t, s, "theirs")
+	k := mustKey(t, s, theirs.ID, "")
+
+	_, err := s.RotateIngestKey(ctx, mine.ID, k.ID, time.Hour)
+	wantErr(t, "rotate another project's key", err, metastore.ErrNotFound)
+	wantErr(t, "revoke another project's key", s.RevokeIngestKey(ctx, mine.ID, k.ID), metastore.ErrNotFound)
+	keys, err := s.ListIngestKeys(ctx, theirs.ID)
+	if err != nil || len(keys) != 1 || keys[0] != k.IngestKey {
+		t.Fatalf("their keys = %+v, %v; want the key untouched", keys, err)
+	}
+	if _, ok := authenticates(t, s, k.Secret); !ok {
+		t.Fatal("their key stopped authenticating")
+	}
 }
 
 // TestRotationLocksTheKeyRow: rotation reads the old key with FOR UPDATE, so
@@ -344,7 +366,7 @@ func TestRotationLocksTheKeyRow(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() {
-		_, rotErr := s.RotateIngestKey(context.WithoutCancel(ctx), k.ID, time.Hour)
+		_, rotErr := s.RotateIngestKey(context.WithoutCancel(ctx), k.ProjectID, k.ID, time.Hour)
 		done <- rotErr
 	}()
 	waitForLockWait(t, s)
@@ -395,13 +417,13 @@ func TestStoreReportsDatabaseErrors(t *testing.T) {
 	if _, err := s.CreateProject(ctx, "p", "p"); err == nil || errors.Is(err, metastore.ErrInvalid) {
 		t.Errorf("CreateProject on a closed pool: %v", err)
 	}
-	if _, err := s.RotateIngestKey(ctx, uuid.Must(uuid.NewV7()), 0); err == nil {
+	if _, err := s.RotateIngestKey(ctx, uuid.Nil, uuid.Must(uuid.NewV7()), 0); err == nil {
 		t.Error("RotateIngestKey on a closed pool: want an error")
 	}
 	if _, err := s.ListIngestKeys(ctx, uuid.Nil); err == nil {
 		t.Error("ListIngestKeys on a closed pool: want an error")
 	}
-	if err := s.RevokeIngestKey(ctx, uuid.Nil); err == nil || errors.Is(err, metastore.ErrNotFound) {
+	if err := s.RevokeIngestKey(ctx, uuid.Nil, uuid.Nil); err == nil || errors.Is(err, metastore.ErrNotFound) {
 		t.Errorf("RevokeIngestKey on a closed pool: %v", err)
 	}
 }
