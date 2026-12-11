@@ -21,7 +21,7 @@
       "area": "platform",
       "title": "Configuration file, env overrides, config validate",
       "user_visible_behavior": "Operators configure Gumption with one YAML file overridable by GUMPTION_* env vars; `gumption config validate` prints the effective config with secrets redacted.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "sk/awesome-euler-gzwcd9",
       "depends_on": [
         "m0-012"
@@ -32,8 +32,14 @@
         "`gumption config validate` exits non-zero on an invalid file with a clear message.",
         "Configuration reference doc generated from the config struct."
       ],
-      "evidence": [],
-      "notes": "PR #42 (draft). 4 review rounds, all Revise; round-4 required fix (null-valued unknown keys) pushed in the commit after ba22481 but not re-reviewed. Next session: run review round 5 on the PR head; on Accept, mark passing with evidence and merge (agent-owned paths only)."
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/42; CI run https://github.com/snopoke/gumption/actions/runs/48770045982 green on d262063 (verify, check, integration, security, contracts, e2e).",
+        "Precedence and redaction: TestLoadConfigPrecedence, TestFlagsOverrideEnvironmentAndFile, TestEnvSettingsIgnoresEmptyAndUnknown, TestRedact, TestWriteYAML, TestConfigValidatePrintsEffectiveConfig (go test ./internal/platform/... ./cmd/gumption/).",
+        "Invalid file exits 1 with file:line message, no secret echoed: TestConfigValidateRejectsInvalidFiles (23 cases), TestConfigValidateMissingFile, TestLoadConfigReportsEveryProblem.",
+        "Reference doc generated from the config struct: just gen writes docs/configuration.md; just gen-check ok (GENERATED_FILES; GeneratedFileTest in scripts/test_gen_check.py; TestWriteReference).",
+        "./init.sh exit 0 (just check). Review round 5 (fresh subagent, on d262063): Accept, all rubric rows 2."
+      ],
+      "notes": "Merged via PR #42 after 5 review rounds (4 Revise, then Accept). Known limits (documented): a token used as a URL user name is printed; YAML tags are not applied; a typo in a non-key GUMPTION_* env var is silent."
     },
     {
       "id": "m1-002",
