@@ -21,8 +21,8 @@
       "area": "platform",
       "title": "Configuration file, env overrides, config validate",
       "user_visible_behavior": "Operators configure Gumption with one YAML file overridable by GUMPTION_* env vars; `gumption config validate` prints the effective config with secrets redacted.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-gzwcd9",
       "depends_on": [
         "m0-012"
       ],
