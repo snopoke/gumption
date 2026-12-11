@@ -6,9 +6,23 @@ package sqlcgen
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
 type Querier interface {
+	// The key whose secret hashes to key_hash, if it authenticates at `at`.
+	ActiveIngestKeyByHash(ctx context.Context, arg ActiveIngestKeyByHashParams) (IngestKey, error)
+	CreateIngestKey(ctx context.Context, arg CreateIngestKeyParams) (IngestKey, error)
+	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
+	ExpireIngestKey(ctx context.Context, arg ExpireIngestKeyParams) error
+	// Locks the key's row, so two rotations of one key are serialised.
+	IngestKeyForUpdate(ctx context.Context, id uuid.UUID) (IngestKey, error)
+	ListIngestKeys(ctx context.Context, projectID uuid.UUID) ([]IngestKey, error)
+	ProjectByID(ctx context.Context, id uuid.UUID) (Project, error)
+	ProjectBySlug(ctx context.Context, slug string) (Project, error)
+	// Revoking twice keeps the first time.
+	RevokeIngestKey(ctx context.Context, arg RevokeIngestKeyParams) (int64, error)
 	// The server's version as an integer, e.g. 180001 for 18.1.
 	ServerVersionNum(ctx context.Context) (int32, error)
 }

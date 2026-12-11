@@ -60,6 +60,17 @@ a migrator dies, its session ends and PostgreSQL frees the lock.
 Applying migrations at `gumption serve` startup (docs/design.md → Upgrades)
 comes with the feature that first gives `serve` a database.
 
+## PostgreSQL tables
+
+| Table | Migration | Holds |
+| --- | --- | --- |
+| `projects` | `00002_projects_ingest_keys.sql` | ID (UUIDv7), slug (a DNS label, never UUID-shaped), name |
+| `ingest_keys` | `00002_projects_ingest_keys.sql` | per-project ingest keys: SHA-256 of the secret, a 12-character hint, `expires_at` (set by rotation), `revoked_at` |
+
+The Go side is `internal/metastore` (ports `ProjectStore`, `IngestKeyStore`)
+and `internal/metastore/postgres.Store`; its `AGENTS.md` lists the rules
+(hashing, rotation overlap, slugs).
+
 ## Generated queries: sqlc
 
 Hand-written PostgreSQL queries live in

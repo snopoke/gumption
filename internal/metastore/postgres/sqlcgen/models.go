@@ -3,3 +3,27 @@
 //   sqlc v1.31.1
 
 package sqlcgen
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+type IngestKey struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Name      string
+	Hint      string
+	KeyHash   []byte
+	CreatedAt time.Time
+	ExpiresAt *time.Time
+	RevokedAt *time.Time
+}
+
+type Project struct {
+	ID        uuid.UUID
+	Slug      string
+	Name      string
+	CreatedAt time.Time
+}
