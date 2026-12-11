@@ -54,9 +54,10 @@ Types: `string`; `bool` (true or false); `integer`; `duration` (Go
 syntax: 30s, 5m, 1h30m). Secret keys are redacted when printed. The
 secret defaults below are the public, development-only credentials of
 `compose.yaml`; set real ones in production. In a URL, percent-encode
-`/`, `?`, `#` and `@` in the user name and password, and `@` in query values:
-a URL with an `@` that does not end its user info is rejected, because it
-cannot be told apart from a password that ends the host early. A PostgreSQL
+`/`, `?`, `#` and `@` in the user name and password. A URL without user info that
+contains an `@` anywhere (in the query, say) is rejected, because it cannot be
+told apart from a password whose `/`, `?` or `#` ended the host early; add the
+user info or percent-encode that `@` as `%40`. A PostgreSQL
 URL may omit the host to use a Unix socket (`postgres:///gumption?host=/var/run/postgresql`).
 The file may be at most 1 MiB.
 

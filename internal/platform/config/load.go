@@ -245,6 +245,9 @@ func checkDSN(dsn string, rules dsnRules) string {
 	if strings.TrimSpace(dsn) == "" {
 		return "must not be empty"
 	}
+	if strings.ContainsAny(dsn, "\r\n") {
+		return "contains a line break (a YAML block scalar? write it as a plain or quoted string)"
+	}
 	if !urlPrefix.MatchString(dsn) {
 		if !rules.keyValue {
 			return "is not a URL: " + want
@@ -259,8 +262,14 @@ func checkDSN(dsn string, rules dsnRules) string {
 	if err != nil {
 		return "is not a valid URL: " + want
 	}
-	if !slices.Contains(rules.schemes, u.Scheme) {
-		return fmt.Sprintf("has the scheme %q: %s", u.Scheme, want)
+	// url.Parse lowercases the scheme, but the drivers match it exactly.
+	if scheme, _, _ := strings.Cut(dsn, "://"); !slices.Contains(rules.schemes, scheme) {
+		return fmt.Sprintf("has the scheme %q: %s", scheme, want)
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+			return "has an invalid port: want a number from 1 to 65535"
+		}
 	}
 	if rules.needHost && u.Host == "" {
 		return "has no host"

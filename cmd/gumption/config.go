@@ -250,6 +250,10 @@ func (f *flattener) mapping(n *yaml.Node, prefix string) {
 func (f *flattener) value(v *yaml.Node, path string, line int) {
 	switch v.Kind {
 	case yaml.MappingNode:
+		if len(v.Content) == 0 {
+			f.emptyMapping(path, line)
+			return
+		}
 		f.mapping(v, path)
 	case yaml.ScalarNode:
 		if v.Tag == "!!null" {
@@ -261,6 +265,24 @@ func (f *flattener) value(v *yaml.Node, path string, line int) {
 	case yaml.DocumentNode, yaml.AliasNode:
 		// resolve() removes aliases, and documents only occur at the top.
 		f.fail(line, "%s: unexpected YAML node", path)
+	}
+}
+
+// emptyMapping checks a mapping with no keys (x: {}): an empty section is
+// fine, but at a value key or an unknown name it is an error, since it would
+// otherwise set nothing silently. A mapping with keys needs no check: its
+// keys reach config.Load, which rejects them.
+func (f *flattener) emptyMapping(path string, line int) {
+	section := false
+	for _, k := range platform.ConfigKeys() {
+		if k.Path == path {
+			f.fail(line, "%s is a value, not a section", path)
+			return
+		}
+		section = section || strings.HasPrefix(k.Path, path+".")
+	}
+	if !section {
+		f.fail(line, "%s: unknown section (see docs/configuration.md for every key)", path)
 	}
 }
 
