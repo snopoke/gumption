@@ -29,7 +29,7 @@ var (
 	// authenticate (unknown, revoked or expired; the caller cannot tell which).
 	ErrNotFound = errors.New("metastore: not found")
 	// ErrConflict: the slug is taken, or the key cannot change state (a
-	// rotation of a revoked or expired key).
+	// rotation of a revoked, expired or already rotated key).
 	ErrConflict = errors.New("metastore: conflict")
 	// ErrInvalid: an argument breaks a rule (slug format, name length,
 	// overlap window).

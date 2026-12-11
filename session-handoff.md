@@ -2,9 +2,9 @@
 
 ## Verified Now
 
-- m1-002 (projects and hashed ingest keys) is built and is in PR #43. See that PR's description for the reviewer verdict and its current state. The PR touches human-owned paths (the migration, `.github/workflows/ci.yml`, `docs/design.md`, `docs/adr/`, `docs/harness/`), so the owner merges it.
+- m1-002 (projects and hashed ingest keys) is `passing`. Review round 3 gave **Accept** on 375e4ea, after Revise in rounds 1 and 2. PR #43 is marked ready. The PR touches human-owned paths (the migration, `.github/workflows/ci.yml`, `docs/design.md`, `docs/adr/`, `docs/harness/`), so the owner merges it.
 - The same PR applies the owner's answers D-012 (B) and D-013 (A).
-- Verification run: `just check` exit 0, now with contracts and gitleaks. `just test-integration && just coverage origin/main` exit 0 (metastore 88.5%). CI run 48848649867 green. D-012 canaries 5/5 ok (`docs/evidence/m1-002/verification.md`).
+- Verification run: `just check` exit 0, now with contracts and gitleaks. `just test-integration && just coverage origin/main` exit 0 (metastore 88.4-88.5%). CI run 48856076515 green on 375e4ea. D-012 canaries 5/5 ok (`docs/evidence/m1-002/verification.md`).
 
 ## Changed This Session
 
@@ -23,6 +23,7 @@
 
 - If PR #43 is still open, it waits on the owner's merge. Do not stack m1-003 on it until it merges: m1-003 depends on m1-002 being `passing`.
 - After the merge, the next feature is m1-003 (ingest endpoint). It changes `api/openapi.yaml` (human-owned). It uses `IngestKeyStore.AuthenticateIngestKey`.
+- `docs/design.md` -> M0 exit gate still says "`just check` runs every guardrail" (historical; reviewer note, left for an owner docs change).
 - What must not change without the owner: `docs/design.md`, the coverage floors, and the lint limits.
 
 ## Commands

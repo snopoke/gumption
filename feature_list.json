@@ -48,7 +48,7 @@
       "area": "metastore",
       "title": "Projects and ingest keys in PostgreSQL",
       "user_visible_behavior": "Projects and hashed per-project ingest keys can be created and looked up through the metastore port.",
-      "status": "in_progress",
+      "status": "passing",
       "owner": "sk/awesome-euler-gd5xs6",
       "depends_on": [
         "m0-012"
@@ -59,7 +59,13 @@
         "sqlc queries + metastore adapter with integration tests.",
         "Ingest key rotation with an overlap window is tested."
       ],
-      "evidence": [],
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/43; reviewer (fresh subagent) round 3 Accept on 375e4ea, all rows 2 (rounds 1-2 Revise, fixed)",
+        "Migration schema/postgres/00002_projects_ingest_keys.sql; TestIngestKeyStoredHashed, TestProjectConstraintsInSchema",
+        "go test -tags integration ./internal/metastore/...: TestProjects, TestIngestKeyCreateAndAuthenticate, TestIngestKeyRevoke, TestIngestKeyCrossProject; just gen-check clean",
+        "Rotation overlap: TestIngestKeyRotationOverlap, TestIngestKeyRotationEdges, TestRotationLocksTheKeyRow; mutations in docs/evidence/m1-002/verification.md",
+        "CI run 48856076515 green on 375e4ea; just coverage origin/main: metastore 88.4% (base 79.6%)"
+      ],
       "notes": "PR #43 (human-owned: migration; also applies D-012/D-013). Secret gik_+base64url(32B), SHA-256 stored; rotation overlap 0-30 days, a key rotates once; rotate/revoke scoped to the project; needs PostgreSQL 18 (uuidv7); slugs never UUID-shaped. Evidence: docs/evidence/m1-002/verification.md."
     },
     {

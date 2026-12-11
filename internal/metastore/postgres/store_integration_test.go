@@ -429,5 +429,5 @@ func TestStoreReportsDatabaseErrors(t *testing.T) {
 }
 
 func createProjectParams(slug, name string) sqlcgen.CreateProjectParams {
-	return sqlcgen.CreateProjectParams{Slug: slug, Name: name, CreatedAt: time.Now()}
+	return sqlcgen.CreateProjectParams{Slug: slug, Name: name, CreatedAt: time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC)}
 }
