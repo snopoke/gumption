@@ -74,9 +74,12 @@ A base that cannot be found fails the job; it never passes silently.
   | Configuration keys | `internal/platform/config.go`, `config_*.go`, `internal/platform/config/**.go` | `docs/configuration.md` |
   | Environment keys | a `GUMPTION_*` key added to or removed from non-test Go code (compared as the set of keys at the base and now) | a changed line that names that key in `README.md` or a page under `docs/`, except the records (`docs/progress/`, `docs/evidence/`, `docs/decisions/`, `docs/adr/`, `docs/harness/`, `docs/features/`) |
 
-  The environment-key rule covers keys read with `os.Getenv` before the
-  config struct exists (`GUMPTION_POSTGRES_DSN`, `GUMPTION_CLICKHOUSE_DSN`,
-  `GUMPTION_INGEST_KEY` today). A rename counts as one removal and one
+  The environment-key rule covers keys that are Go literals, such as
+  `GUMPTION_INGEST_KEY` (`gumption sim`) and `GUMPTION_CONFIG`. The
+  environment variables of configuration keys are derived from the config
+  struct (m1-001), so the configuration-keys rule covers them, and
+  `docs/configuration.md` is generated from that struct (`just gen`, checked
+  by `just gen-check`). A rename counts as one removal and one
   addition; moving a key between files changes nothing. Command-line flags
   are not configuration keys (design: the YAML file plus `GUMPTION_*`
   variables) and are not checked.

@@ -39,10 +39,12 @@ fails `just test-integration` (`TestServerUsesLowMemoryConfig`).
 - `schema/embed.go` embeds both directories in the binary. Only
   `cmd/gumption` imports package `schema`; it hands each store module its
   migrations as an `fs.FS` (ADR 0003).
-- `gumption migrate [--postgres DSN] [--clickhouse DSN]` applies every
-  pending migration, PostgreSQL first, then ClickHouse. Without a flag the
-  DSN comes from `$GUMPTION_POSTGRES_DSN` / `$GUMPTION_CLICKHOUSE_DSN`, else
-  the compose databases above. A second run prints
+- `gumption migrate [--config PATH] [--postgres DSN] [--clickhouse DSN]`
+  applies every pending migration, PostgreSQL first, then ClickHouse. The
+  DSNs are the configuration keys `postgres.dsn` and `clickhouse.dsn`
+  ([configuration reference](../configuration.md)): a flag, else
+  `$GUMPTION_POSTGRES_DSN` / `$GUMPTION_CLICKHOUSE_DSN`, else the
+  configuration file, else the compose databases above. A second run prints
   `migrations: up to date (postgres 0 applied, clickhouse 0 applied)`.
 - Each store records applied versions in goose's `goose_db_version` table.
 

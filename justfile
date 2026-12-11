@@ -48,15 +48,18 @@ _go-files:
 # TypeScript types of the web client in web/src/api/gen (openapi-typescript;
 # needs `just web-deps`). From schema/postgres and the queries in
 # internal/metastore/postgres/queries: the typed Go queries in
-# internal/metastore/postgres/sqlcgen (sqlc; config: sqlc.yaml). Output
-# directories are cleared first, so they hold generated files only. Commit
-# the result.
+# internal/metastore/postgres/sqlcgen (sqlc; config: sqlc.yaml). From the
+# Config struct in internal/platform: the configuration reference,
+# docs/configuration.md (internal/platform/config/configref). Output directories are
+# cleared first, so they hold generated files only. Commit the result.
 gen:
     rm -rf internal/api/gen web/src/api/gen internal/metastore/postgres/sqlcgen
     mkdir -p internal/api/gen web/src/api/gen
     go tool oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml
     cd web && node_modules/.bin/openapi-typescript ../api/openapi.yaml --output src/api/gen/schema.gen.ts
     sqlc generate --file sqlc.yaml
+    go run ./internal/platform/config/configref > docs/configuration.md.tmp
+    mv docs/configuration.md.tmp docs/configuration.md
 
 # Fail if generated code differs from what `just gen` writes (hand edits,
 # or a contract change without regenerating). Runs `just gen` on a
@@ -207,8 +210,9 @@ db-up:
 db-down *args:
     docker compose down "$@"
 
-# Apply the migrations in schema/ to the development databases (or to
-# $GUMPTION_POSTGRES_DSN and $GUMPTION_CLICKHOUSE_DSN).
+# Apply the migrations in schema/ to the development databases (or to the
+# configured ones: $GUMPTION_CONFIG, $GUMPTION_POSTGRES_DSN,
+# $GUMPTION_CLICKHOUSE_DSN; docs/configuration.md).
 migrate:
     go run ./cmd/gumption migrate
 

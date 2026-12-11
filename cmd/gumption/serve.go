@@ -2,39 +2,35 @@ package main
 
 import (
 	"context"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/snopoke/gumption/internal/api/server"
+	"github.com/snopoke/gumption/internal/platform"
 	"github.com/snopoke/gumption/web"
 )
 
-// defaultListen is where `gumption serve` listens unless --listen says
-// otherwise. A configuration file replaces the flag in m1-001.
-const defaultListen = ":8080"
-
-// runServe parses the serve flags, listens, and serves until the listener
-// fails. It returns the process exit code.
+// runServe loads the configuration, listens on server.listen, and serves
+// until the listener fails. It returns the process exit code.
 func runServe(args []string, stderr io.Writer) int {
 	fs := flag.NewFlagSet("gumption serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	listen := fs.String("listen", defaultListen, "`address` (host:port) to serve the API and web UI on")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
+	path := configFlag(fs)
+	fs.String("listen", "", "`address` (host:port) to serve the API and web UI on (overrides server.listen; default "+platform.DefaultConfig().Server.Listen+")")
+	if code, ok := parseFlags(fs, args, stderr); !ok {
+		return code
 	}
-	if fs.NArg() > 0 {
-		logf(stderr, "gumption serve: unexpected argument %q\n", fs.Arg(0))
-		return 2
+	cfg, err := loadConfig(*path, os.Environ(), flagSettings(fs, map[string]string{"listen": "server.listen"}))
+	if err != nil {
+		logf(stderr, "gumption serve: %v\n", err)
+		return 1
 	}
-	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", *listen)
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", cfg.Config.Server.Listen)
 	if err != nil {
 		logf(stderr, "gumption serve: %v\n", err)
 		return 1

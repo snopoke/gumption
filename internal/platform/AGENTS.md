@@ -3,8 +3,9 @@
 ## Purpose
 Owns: Config, logging, self-metrics, clock, ID generation (docs/design.md → Modules and boundaries).
 
-Status: skeleton (m0-003). Only `port.go` exists; the feature that first needs
-this module adds its types and implementation.
+Status: configuration implemented (m1-001). Logging, self-metrics, clock, ID
+generation and goroutine supervision are not built yet; the feature that
+first needs one adds it.
 
 ## Public interface
 `port.go`, package `github.com/snopoke/gumption/internal/platform`: configuration loading, the structured logger, self-metrics, the Clock and ID generators (UUIDv7), and the supervised goroutine helpers every other module uses instead of a bare `go` statement.
@@ -13,19 +14,43 @@ The root package is the port. Implementations (adapters, built-in plugins,
 generated code) go in subpackages of `internal/platform/`, which only this module
 and `cmd/gumption` may import (ADR 0002).
 
+Configuration (m1-001):
+- Port, `config.go`: `Config` and its section structs (one field per key,
+  tags `config`, `doc`, `secret`), `DefaultConfig()`, `ConfigKeys()` (path,
+  env var, type, default; `Field`/`Format` reach a key's value). Other
+  modules receive `Config` (or a section) from cmd; they never load it.
+- Implementation, `internal/platform/config/` (only cmd imports it):
+  `Load([]Setting)` applies defaults, then the settings in order (callers pass
+  file, then `EnvSettings(os.Environ())`, then flags), then `validate`; every
+  problem comes back at once in a `*config.Error`, each with its origin.
+  `Effective.WriteYAML`, `Values`, `Redact` print with secrets redacted.
+  `WriteReference` writes `docs/configuration.md` (`config/configref`, run by
+  `just gen`).
+- The YAML file itself is parsed in `cmd/gumption/config.go`, which may use a
+  third-party parser (go.yaml.in/yaml/v3), into `[]config.Setting`. This
+  module stays stdlib-only.
+
 ## Contracts
-The configuration struct (m1-001) goes in `config.go` or `config_*.go` of
-this package, or under `internal/platform/config/`. Those are the paths the
-docs-drift check (`scripts/docs_drift.py`) pairs with `docs/configuration.md`:
-a change to them needs a change to that page in the same PR. Putting the
-struct elsewhere means adding a rule there first.
+The configuration struct lives in `config.go`, its loader under `config/`.
+Those are the paths the docs-drift check (`scripts/docs_drift.py`) pairs with
+`docs/configuration.md`, which is generated from the struct: after a change,
+run `just gen` and commit the page (`just gen-check` fails otherwise).
+
+Adding a key: add the field with `config` and `doc` tags (and `secret:"true"`
+for anything sensitive), its default in `DefaultConfig`, its rules in
+`validate` (`config/load.go`), a test, and run `just gen`. Its environment variable is
+derived from the path (`GUMPTION_<SECTION>_<KEY>`); `TestConfigKeys` fails if
+two keys share one or a key takes `GUMPTION_CONFIG`.
 
 ## Invariants
 - Imports only the Go standard library (no third-party module, no other internal module). Enforced by `.go-arch-lint.yml`.
 - The only package allowed to contain `go` statements (`.golangci.yml` ruleguard exemption); every goroutine it starts is owned, recovers panics, and stops on shutdown.
 
-No implementation exists yet, so no test proves these yet: the feature that
-implements one adds its test and names it here.
+- Configuration values never leak secrets: `TestRedact`,
+  `TestLoadConfigReportsEveryProblem` (no secret in errors),
+  `TestConfigValidateRejectsInvalidFiles` in cmd/gumption.
+- Precedence defaults < file < environment < flags:
+  `TestLoadConfigPrecedence`, `TestFlagsOverrideEnvironmentAndFile`.
 
 ## Allowed imports
 Design cell: Go standard library only.
@@ -44,4 +69,10 @@ human-owned: propose an ADR, never work around the rule.
 - Coverage floor: 70%
 
 ## Gotchas
+- An empty `GUMPTION_*` variable counts as unset (so `GUMPTION_X=` in a
+  compose file does not blank a key). A YAML key with no value keeps its
+  default.
+- `GUMPTION_*` variables that are not keys are ignored, because commands
+  have their own (`GUMPTION_CONFIG`, `GUMPTION_INGEST_KEY`); a typo in a
+  variable name is therefore silent, while a typo in the file is an error.
 - The import cell says "stdlib only": a third-party library here needs an ADR and a change to `.go-arch-lint.yml` (human-owned).

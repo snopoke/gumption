@@ -32,30 +32,33 @@ func TestMigrateFlags(t *testing.T) {
 }
 
 func TestMigrateDSNFromEnvironment(t *testing.T) {
-	if got := firstSet("", "", "default"); got != "default" {
-		t.Errorf("nothing set: got %q, want the default", got)
-	}
-	if got := firstSet("", "env", "default"); got != "env" {
-		t.Errorf("environment set: got %q, want it", got)
-	}
-	if got := firstSet("flag", "env", "default"); got != "flag" {
-		t.Errorf("flag set: got %q, want it", got)
-	}
 	// Without the flag, the DSN comes from the environment.
 	var stdout, stderr bytes.Buffer
-	t.Setenv(envPostgresDSN, "::")
+	t.Setenv("GUMPTION_POSTGRES_DSN", "::")
 	if code := run([]string{"migrate"}, &stdout, &stderr); code != 1 || !strings.Contains(stderr.String(), "postgres:") {
-		t.Errorf("exit %d, stderr %q; want the bad DSN from %s to fail", code, stderr.String(), envPostgresDSN)
+		t.Errorf("exit %d, stderr %q; want the bad DSN from GUMPTION_POSTGRES_DSN to fail", code, stderr.String())
+	}
+}
+
+func TestMigrateRejectsInvalidConfiguration(t *testing.T) {
+	t.Setenv("GUMPTION_CLICKHOUSE_DSN", "mysql://u:s3cret@ch/x")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"migrate"}, &stdout, &stderr); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	want := `$GUMPTION_CLICKHOUSE_DSN: clickhouse.dsn: has the scheme "mysql"`
+	if !strings.Contains(stderr.String(), want) || strings.Contains(stderr.String(), "s3cret") {
+		t.Errorf("stderr = %q, want it to contain %q and no secret", stderr.String(), want)
 	}
 }
 
 func TestMigrateHelpHidesEnvironmentDSN(t *testing.T) {
-	t.Setenv(envPostgresDSN, "postgres://u:s3cret@db/x")
-	t.Setenv(envClickHouseDSN, "clickhouse://u:s3cret@ch/x")
+	t.Setenv("GUMPTION_POSTGRES_DSN", "postgres://u:s3cret@db/x")
+	t.Setenv("GUMPTION_CLICKHOUSE_DSN", "clickhouse://u:s3cret@ch/x")
 	var stdout, stderr bytes.Buffer
 	run([]string{"migrate", "-h"}, &stdout, &stderr)
-	if strings.Contains(stderr.String(), "s3cret") {
-		t.Errorf("help prints a DSN from the environment: %q", stderr.String())
+	if strings.Contains(stderr.String(), "s3cret") || strings.Contains(stderr.String(), "gumption:gumption") {
+		t.Errorf("help prints a DSN: %q", stderr.String())
 	}
 }
 

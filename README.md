@@ -25,8 +25,9 @@ The toolchain (Go, Node, Python, just, golangci-lint, go-arch-lint, sqlc, gitlea
 just check                    # every verification step (CI runs the same)
 just run version              # go run ./cmd/gumption version
 just run serve                # serve the API and web UI on :8080 (--listen ADDR to change)
+just run config validate      # check the configuration and print it, secrets redacted
 just run sim --duration=5s    # synthetic task events as NDJSON (docs/sim.md)
-just gen                      # regenerate code from api/openapi.yaml and SQL queries; commit it
+just gen                      # regenerate code from api/openapi.yaml and SQL queries, and docs/configuration.md; commit it
 just db-up                    # start PostgreSQL and ClickHouse (compose.yaml)
 just migrate                  # apply the migrations in schema/
 just test-integration         # tests against real databases (testcontainers; needs Docker), with coverage
@@ -37,6 +38,10 @@ just web-build                # build the web UI into web/dist (embedded by go b
 just e2e                      # Playwright smoke test against the real binary
 just --list                   # all recipes
 ```
+
+Gumption is configured with one YAML file (`--config PATH` or
+`$GUMPTION_CONFIG`) whose every key a `GUMPTION_*` environment variable can
+override: see the [configuration reference](docs/configuration.md).
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml), described in
 [`docs/dev/ci.md`](docs/dev/ci.md)) runs `./init.sh`, the integration tests

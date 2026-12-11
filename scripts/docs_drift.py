@@ -25,8 +25,10 @@ Where the contracts live (docs/dev/ci.md -> Contract checks has the same table):
   code. When the set of these keys differs from the base (a key added,
   removed or renamed), a changed line of a user docs page (DOCS_PAGES:
   README.md and docs/**/*.md, minus the records in NOT_DOCS) must name each
-  added or removed key. This covers the keys that exist before the config
-  struct (m1-001), such as GUMPTION_POSTGRES_DSN, wherever they are read.
+  added or removed key. This covers the keys that are Go literals, such as
+  GUMPTION_INGEST_KEY and GUMPTION_CONFIG; the variables of configuration
+  keys are derived from the config struct (m1-001) and covered by the
+  configuration-keys rule above.
 
 Test files (*_test.go) are not contracts. A new contract location is added
 to RULES (with a test) by the feature that creates it.
