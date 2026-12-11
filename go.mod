@@ -1,6 +1,6 @@
 module github.com/snopoke/gumption
 
-go 1.27.4
+go 1.27.5
 
 // web/node_modules holds npm packages, and some ship Go files (flatted).
 // They are not part of this module: keep them out of ./... (go build,

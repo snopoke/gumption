@@ -1,7 +1,7 @@
 # Pinned toolchain. `mise install` gives every laptop, CI runner and agent
 # sandbox the same versions. Bump deliberately, in its own PR.
 [tools]
-go = "1.27.4"
+go = "1.27.5"
 node = "26.13.1"
 python = "3.13.18"
 just = "1.59.0"
