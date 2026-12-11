@@ -48,8 +48,8 @@
       "area": "metastore",
       "title": "Projects and ingest keys in PostgreSQL",
       "user_visible_behavior": "Projects and hashed per-project ingest keys can be created and looked up through the metastore port.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-gd5xs6",
       "depends_on": [
         "m0-012"
       ],
