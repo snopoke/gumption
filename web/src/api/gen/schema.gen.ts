@@ -46,6 +46,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether sign-up is open
+         * @description Sign-up is open only while the install has no user: the first user to
+         *     sign up becomes the instance admin. Later users join by invite.
+         */
+        get: operations["getAuthSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign up the first user
+         * @description Creates the install's first user as instance admin and logs them in:
+         *     the response sets the session cookie. Once a user exists, sign-up is
+         *     closed (403) and new users join by invite. The body must be
+         *     `application/json`.
+         */
+        post: operations["signUp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log in with email and password
+         * @description Starts a browser session: the response sets the HTTP-only session
+         *     cookie and returns the CSRF token that unsafe requests send in the
+         *     `X-CSRF-Token` header. A wrong email or password gives the same 401.
+         *     The body must be `application/json`.
+         */
+        post: operations["logIn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The current session
+         * @description The logged-in user, and the CSRF token of the session cookie.
+         */
+        get: operations["getSession"];
+        put?: never;
+        post?: never;
+        /**
+         * Log out
+         * @description Ends the current session and clears the session cookie.
+         */
+        delete: operations["logOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -91,6 +182,41 @@ export interface components {
          * @description A duration in milliseconds.
          */
         DurationMs: number;
+        AuthSetup: {
+            /** @description True while the install has no user, so the next sign-up creates the instance admin. */
+            signup_open: boolean;
+        };
+        SignUpRequest: {
+            /** @description The login email. Stored trimmed and lowercased. */
+            email: string;
+            /** @description The name shown in the UI. */
+            name: string;
+            /** @description 12 to 256 characters. */
+            password: string;
+        };
+        LogInRequest: {
+            email: string;
+            password: string;
+        };
+        User: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            name: string;
+            /** @description True for an instance admin (docs/design.md -> Access model). */
+            instance_admin: boolean;
+            created_at: components["schemas"]["Timestamp"];
+        };
+        Session: {
+            user: components["schemas"]["User"];
+            expires_at: components["schemas"]["Timestamp"];
+            /**
+             * @description Send it as the `X-CSRF-Token` header on every POST, PUT, PATCH and
+             *     DELETE authenticated by the session cookie. Present when the
+             *     request was authenticated by the session cookie.
+             */
+            csrf_token?: string;
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -113,7 +239,68 @@ export interface components {
             checks: components["schemas"]["CheckResult"][];
         };
     };
-    responses: never;
+    responses: {
+        /** @description The user is logged in. */
+        SessionStarted: {
+            headers: {
+                /** @description The `gumption_session` cookie (HttpOnly, SameSite=Lax, Path=/; Secure over HTTPS). */
+                "Set-Cookie": string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Session"];
+            };
+        };
+        /** @description The request is malformed or a field breaks a rule. */
+        BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description No valid session or token. */
+        Unauthenticated: {
+            headers: {
+                "WWW-Authenticate"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /**
+         * @description The caller may not do this, or a request authenticated by the
+         *     session cookie lacks the right `X-CSRF-Token` header.
+         */
+        Forbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description The request body is not `application/json`. */
+        UnsupportedMediaType: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description A store the operation needs is unavailable. */
+        Unavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
     parameters: {
         /** @description Project slug or ID. */
         Project: string;
@@ -175,6 +362,129 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ReadinessProblem"];
                 };
             };
+        };
+    };
+    getAuthSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The install's sign-up state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSetup"];
+                };
+            };
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    signUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["SessionStarted"];
+            400: components["responses"]["BadRequest"];
+            /** @description Sign-up is closed because the install already has a user. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            415: components["responses"]["UnsupportedMediaType"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    logIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LogInRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["SessionStarted"];
+            400: components["responses"]["BadRequest"];
+            /** @description The email or password is wrong. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            415: components["responses"]["UnsupportedMediaType"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    logOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session is ended. */
+            204: {
+                headers: {
+                    /** @description Clears the session cookie. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            503: components["responses"]["Unavailable"];
         };
     };
 }

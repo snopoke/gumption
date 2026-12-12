@@ -3,12 +3,14 @@
 ## Purpose
 Owns: PostgreSQL via sqlc: projects, users, rules, dashboards, error-group status (docs/design.md → Modules and boundaries).
 
-Status: projects and ingest keys (m1-002). `port.go` has `ProjectStore` and
-`IngestKeyStore`, their types, the errors `ErrNotFound`, `ErrConflict`,
+Status: projects and ingest keys (m1-002), users and sessions (m1-008).
+`port.go` has `ProjectStore`, `IngestKeyStore`, `UserStore` and
+`SessionStore`, their types, the errors `ErrNotFound`, `ErrConflict`,
 `ErrInvalid`, and the slug and name rules. `postgres/` has `Open`, the
 migration runner `Migrate` (advisory lock), `Store` (both stores; `NewStore`,
 `WithClock`, and `WithRandom` for tests) and the sqlc-generated queries in `postgres/sqlcgen`. Tables:
-`projects`, `ingest_keys` (`schema/postgres/00002_projects_ingest_keys.sql`). `postgres/pgtest` (build tag `integration`) starts a
+`projects`, `ingest_keys` (`schema/postgres/00002_projects_ingest_keys.sql`),
+`users`, `sessions` (`schema/postgres/00003_users_sessions.sql`). `postgres/pgtest` (build tag `integration`) starts a
 PostgreSQL testcontainer. Developer guide: `docs/dev/databases.md`.
 
 ## Public interface
@@ -31,6 +33,17 @@ and `cmd/gumption` may import (ADR 0002).
   `ErrConflict`, so a repeated request never leaves a second live successor.
   `TestIngestKeyRotationOverlap`, `TestIngestKeyRotationEdges`,
   `TestRotationLocksTheKeyRow` (fails without `FOR UPDATE`).
+- `CreateFirstUser` creates an instance admin only on an empty `users`
+  table, inside a transaction that holds `LOCK TABLE users IN SHARE ROW
+  EXCLUSIVE MODE`: of concurrent calls exactly one succeeds, the rest get
+  `ErrConflict` (`TestConcurrentFirstUsers`; it fails 3/3 without the lock).
+- Users store only an argon2id PHC hash (CHECK `password_hash LIKE
+  '$argon2id$%'`); emails are stored lowercased and trimmed (CHECK), unique.
+  Hashing and email normalisation belong to the identity module.
+- Sessions store only the SHA-256 of their token (`TestSessionStoredHashed`).
+  A session is active while `expires_at` is later than the store's clock;
+  `CreateSession` deletes the user's expired sessions; deleting a user
+  deletes their sessions (`TestSessions`, `TestDeletingAUserDeletesTheirSessions`).
 - Names are valid UTF-8 without NUL (PostgreSQL text rejects U+0000);
   SQLSTATE 22021 and CHECK violations map to `ErrInvalid`.
 - A slug is a DNS label (1-63 of `a-z0-9-`) and never has the shape of a

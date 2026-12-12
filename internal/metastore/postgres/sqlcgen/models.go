@@ -27,3 +27,20 @@ type Project struct {
 	Name      string
 	CreatedAt time.Time
 }
+
+type Session struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	TokenHash []byte
+	CreatedAt time.Time
+	ExpiresAt time.Time
+}
+
+type User struct {
+	ID            uuid.UUID
+	Email         string
+	Name          string
+	PasswordHash  string
+	InstanceAdmin bool
+	CreatedAt     time.Time
+}

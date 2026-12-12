@@ -11,6 +11,7 @@ import (
 
 	"github.com/snopoke/gumption/internal/api"
 	"github.com/snopoke/gumption/internal/api/gen"
+	"github.com/snopoke/gumption/internal/identity"
 )
 
 // DefaultCheckTimeout bounds each readiness check when Options.CheckTimeout
@@ -23,11 +24,16 @@ type Options struct {
 	Checks []api.ReadinessCheck
 	// CheckTimeout bounds each check; zero means DefaultCheckTimeout.
 	CheckTimeout time.Duration
+	// Auth signs users up, logs them in and authenticates requests; nil
+	// answers 503 to the auth operations and 401 to every operation that
+	// needs a session.
+	Auth identity.Service
 }
 
-// New returns the handler for every operation in api/openapi.yaml. Requests
-// that match no operation, and errors the generated code reports, are
-// answered with RFC 9457 problem details.
+// New returns the handler for every operation in api/openapi.yaml. Every
+// operation is authenticated and authorised before it runs (authenticate).
+// Requests that match no operation, and errors the generated code reports,
+// are answered with RFC 9457 problem details.
 func New(opts Options) http.Handler {
 	if opts.CheckTimeout <= 0 {
 		opts.CheckTimeout = DefaultCheckTimeout
@@ -41,7 +47,7 @@ func New(opts Options) http.Handler {
 		BaseRouter:       mux,
 		ErrorHandlerFunc: requestError,
 	})
-	return problemFallback(mux)
+	return problemFallback(mux, authenticate(mux, opts.Auth))
 }
 
 // operations implements gen.StrictServerInterface.

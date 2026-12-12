@@ -24,14 +24,25 @@ top-level `security` says so, and an operation inherits it.
 Every operation declares the permission it needs in `x-permission`:
 
 - `public`: anyone may call it, without credentials. The operation must also
-  set `security: []`. Only the probes are public today.
+  set `security: []`. Public today: the probes, `GET /api/v1/auth/setup`,
+  `POST /api/v1/auth/signup` and `POST /api/v1/auth/login`.
 - `<resource>:<action>`, for example `runs:read` or `alert-rules:write`: the
-  action handlers pass to `identity.Authorize` (docs/design.md → Access model).
-  The list of actions is defined with the identity module (M1).
+  action `identity.Authorize` checks (docs/design.md → Access model). The
+  actions are the constants in `internal/identity/port.go` (`identity.Actions`);
+  today `session:read` and `session:delete`.
+
+The server enforces this before any handler runs: `internal/api/server`
+keeps a route table (one entry per operation: its `x-permission` and whether
+it takes a JSON body) and authenticates and authorises every request that is
+not `public`. Unsafe requests authenticated by the session cookie also need
+the `X-CSRF-Token` header, and an operation with a JSON body refuses any other
+content type with 415. Login, sessions and CSRF: [auth.md](auth.md).
 
 Tests: `TestEveryOperationDeclaresPermission` (every operation has a valid
-`x-permission`; `public` if and only if `security: []`) and
-`TestDefaultSecurityRequiresAuthentication`.
+`x-permission`; `public` if and only if `security: []`),
+`TestDefaultSecurityRequiresAuthentication`, `TestRoutesMatchContract` (the
+route table equals the spec), `TestEveryPermissionIsAnAction` and
+`TestEveryProtectedOperationRefusesAnonymous` (`internal/api/server`).
 
 ## Errors
 

@@ -183,8 +183,8 @@
       "area": "identity",
       "title": "Bootstrap auth: first-user admin, password login, sessions",
       "user_visible_behavior": "The first user to sign up becomes instance admin and can log in; the UI and API require a session or token.",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "sk/awesome-euler-swtk1f",
       "depends_on": [
         "m1-002"
       ],
@@ -194,8 +194,15 @@
         "identity.Authorize(principal, action, project) is the only authorisation check (arch test).",
         "Coverage for internal/identity at least 90%."
       ],
-      "evidence": [],
-      "notes": ""
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/45; review round 2 (fresh subagent) Accept on e4cac1e, all rubric rows 2; CI run 49038207535 green (check, integration, e2e, security, verify)",
+        "argon2id: TestArgon2idKnownAnswer (argon2-cffi known answer), TestDefaultParams, TestPasswordIsStoredAsArgon2id; TestBootstrapAuth (integration) reads the PostgreSQL hash",
+        "Cookie + CSRF: TestSignUpStartsASession, TestSessionCookieIsSecureOverHTTPS, TestLogOutNeedsTheCSRFToken, TestCheckCSRF, TestSignUpErrors (415); e2e checks httpOnly + SameSite=Lax",
+        "Arch test: TestAuthorizeIsTheOnlyCheck + canary TestRoleViolationsCatches; TestEveryProtectedOperationRefusesAnonymous, TestRoutesMatchContract, TestEveryPermissionIsAnAction",
+        "Coverage: just test-integration && just coverage origin/main -> internal/identity 100.0%, no module dropped; ./scripts/verify.sh exit 0; just e2e 11 passed",
+        "Table and screenshots: docs/evidence/m1-008/verification.md, docs/evidence/m1-008/*.png"
+      ],
+      "notes": "Passing; PR #45 awaits the owner's merge (contract, migration, internal/identity/). Decisions: docs/api/auth.md, claude-progress.md Session 026. Merging with PR #44 needs a routes entry for POST /ingest/v1/events and ingest:write in identity.Actions() (session-handoff.md)."
     },
     {
       "id": "m1-009",

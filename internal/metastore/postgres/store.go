@@ -18,7 +18,8 @@ import (
 )
 
 // Store is the PostgreSQL implementation of the metastore ports
-// (metastore.ProjectStore, metastore.IngestKeyStore). The schema must be
+// (metastore.ProjectStore, metastore.IngestKeyStore, metastore.UserStore,
+// metastore.SessionStore). The schema must be
 // migrated (Migrate) first.
 type Store struct {
 	pool *pgxpool.Pool
@@ -223,7 +224,7 @@ func mapError(err error, what string) error {
 		case pgUniqueViolation:
 			return fmt.Errorf("%w: %s: already exists (%s)", metastore.ErrConflict, what, pgErr.ConstraintName)
 		case pgForeignKeyViolation:
-			return fmt.Errorf("%w: %s: no such project", metastore.ErrNotFound, what)
+			return fmt.Errorf("%w: %s: the project or user it refers to does not exist", metastore.ErrNotFound, what)
 		case pgCheckViolation, pgCharNotInRepertoire:
 			return fmt.Errorf("%w: %s: %s", metastore.ErrInvalid, what, pgErr.Message)
 		}
