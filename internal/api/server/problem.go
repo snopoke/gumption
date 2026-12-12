@@ -50,12 +50,13 @@ func responseError(w http.ResponseWriter, _ *http.Request, _ error) {
 	writeProblem(w, http.StatusInternalServerError, "")
 }
 
-// problemFallback turns the plain-text errors net/http.ServeMux writes for
-// a request that matches no route (404, 405) into problem details.
-func problemFallback(mux *http.ServeMux) http.Handler {
+// problemFallback sends requests that match a route to next, and turns the
+// plain-text errors net/http.ServeMux writes for a request that matches no
+// route (404, 405) into problem details.
+func problemFallback(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, pattern := mux.Handler(r); pattern != "" {
-			mux.ServeHTTP(w, r)
+			next.ServeHTTP(w, r)
 			return
 		}
 		mux.ServeHTTP(&problemWriter{ResponseWriter: w}, r)

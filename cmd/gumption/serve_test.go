@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/snopoke/gumption/internal/api/server"
 )
 
 // syncBuffer is a bytes.Buffer safe for the serving goroutine and the test.
@@ -37,7 +39,7 @@ func TestServeAnswersHealthz(t *testing.T) {
 	}
 	var stderr syncBuffer
 	done := make(chan int)
-	go func() { done <- serve(ln, &stderr) }()
+	go func() { done <- serve(ln, server.Options{}, &stderr) }()
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ln.Addr().String()+"/healthz", nil)
 	if err != nil {

@@ -27,6 +27,8 @@ servers:
 tags:
   - name: health
     description: Probes for load balancers and orchestrators.
+  - name: auth
+    description: Sign-up of the first user, password login, and browser sessions (docs/auth.md).
 # Every operation needs a user session or a personal API token unless it
 # overrides this with `security: []` (only `x-permission: public` ones may).
 security:
@@ -72,6 +74,131 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ReadinessProblem"
+  /api/v1/auth/setup:
+    get:
+      operationId: getAuthSetup
+      tags: [auth]
+      summary: Whether sign-up is open
+      description: |
+        Sign-up is open only while the install has no user: the first user to
+        sign up becomes the instance admin. Later users join by invite.
+      security: []
+      x-permission: public
+      responses:
+        "200":
+          description: The install's sign-up state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSetup"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/signup:
+    post:
+      operationId: signUp
+      tags: [auth]
+      summary: Sign up the first user
+      description: |
+        Creates the install's first user as instance admin and logs them in:
+        the response sets the session cookie. Once a user exists, sign-up is
+        closed (403) and new users join by invite. The body must be
+        `application/json`.
+      security: []
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignUpRequest"
+      responses:
+        "201":
+          $ref: "#/components/responses/SessionStarted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          description: Sign-up is closed because the install already has a user.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/login:
+    post:
+      operationId: logIn
+      tags: [auth]
+      summary: Log in with email and password
+      description: |
+        Starts a browser session: the response sets the HTTP-only session
+        cookie and returns the CSRF token that unsafe requests send in the
+        `X-CSRF-Token` header. A wrong email or password gives the same 401.
+        The body must be `application/json`.
+      security: []
+      x-permission: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogInRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/SessionStarted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: The email or password is wrong.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /api/v1/auth/session:
+    get:
+      operationId: getSession
+      tags: [auth]
+      summary: The current session
+      description: The logged-in user, and the CSRF token of the session cookie.
+      x-permission: session:read
+      responses:
+        "200":
+          description: The current session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+    delete:
+      operationId: logOut
+      tags: [auth]
+      summary: Log out
+      description: Ends the current session and clears the session cookie.
+      x-permission: session:delete
+      responses:
+        "204":
+          description: The session is ended.
+          headers:
+            Set-Cookie:
+              description: Clears the session cookie.
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "503":
+          $ref: "#/components/responses/Unavailable"
 components:
   securitySchemes:
     sessionCookie:
@@ -112,6 +239,55 @@ components:
         minimum: 1
         maximum: 500
         default: 50
+  responses:
+    SessionStarted:
+      description: The user is logged in.
+      headers:
+        Set-Cookie:
+          description: The `gumption_session` cookie (HttpOnly, SameSite=Lax, Path=/; Secure over HTTPS).
+          required: true
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Session"
+    BadRequest:
+      description: The request is malformed or a field breaks a rule.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unauthenticated:
+      description: No valid session or token.
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Forbidden:
+      description: |
+        The caller may not do this, or a request authenticated by the
+        session cookie lacks the right `X-CSRF-Token` header.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    UnsupportedMediaType:
+      description: The request body is not `application/json`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Unavailable:
+      description: A store the operation needs is unavailable.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
     Problem:
       type: object
@@ -160,6 +336,72 @@ components:
       format: int64
       minimum: 0
       description: A duration in milliseconds.
+    AuthSetup:
+      type: object
+      required: [signup_open]
+      properties:
+        signup_open:
+          type: boolean
+          description: True while the install has no user, so the next sign-up creates the instance admin.
+    SignUpRequest:
+      type: object
+      required: [email, name, password]
+      properties:
+        email:
+          type: string
+          minLength: 3
+          maxLength: 254
+          description: The login email. Stored trimmed and lowercased.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The name shown in the UI.
+        password:
+          type: string
+          minLength: 12
+          maxLength: 256
+          description: 12 to 256 characters.
+    LogInRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        password:
+          type: string
+          maxLength: 256
+    User:
+      type: object
+      required: [id, email, name, instance_admin, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        name:
+          type: string
+        instance_admin:
+          type: boolean
+          description: True for an instance admin (docs/design.md -> Access model).
+        created_at:
+          $ref: "#/components/schemas/Timestamp"
+    Session:
+      type: object
+      required: [user, expires_at]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        expires_at:
+          $ref: "#/components/schemas/Timestamp"
+        csrf_token:
+          type: string
+          description: |
+            Send it as the `X-CSRF-Token` header on every POST, PUT, PATCH and
+            DELETE authenticated by the session cookie. Present when the
+            request was authenticated by the session cookie.
     Health:
       type: object
       required: [status]

@@ -13,18 +13,32 @@ import (
 type Querier interface {
 	// The key whose secret hashes to key_hash, if it authenticates at `at`.
 	ActiveIngestKeyByHash(ctx context.Context, arg ActiveIngestKeyByHashParams) (IngestKey, error)
+	// The session whose token hashes to token_hash, if it is active at `at`,
+	// and its user.
+	ActiveSessionByHash(ctx context.Context, arg ActiveSessionByHashParams) (ActiveSessionByHashRow, error)
+	AnyUser(ctx context.Context) (bool, error)
 	CreateIngestKey(ctx context.Context, arg CreateIngestKeyParams) (IngestKey, error)
 	CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error)
+	CreateSession(ctx context.Context, arg CreateSessionParams) (Session, error)
+	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
+	// Removes the user's sessions that stopped authenticating at or before `at`.
+	DeleteExpiredSessions(ctx context.Context, arg DeleteExpiredSessionsParams) (int64, error)
+	DeleteSessionByHash(ctx context.Context, tokenHash []byte) (int64, error)
 	ExpireIngestKey(ctx context.Context, arg ExpireIngestKeyParams) error
 	// Locks the key's row, so two rotations of one key are serialised.
 	IngestKeyForUpdate(ctx context.Context, arg IngestKeyForUpdateParams) (IngestKey, error)
 	ListIngestKeys(ctx context.Context, projectID uuid.UUID) ([]IngestKey, error)
+	// Serialises first-user sign-ups: held until the transaction ends. Reads of
+	// users (login, sessions) are not blocked.
+	LockUsers(ctx context.Context) error
 	ProjectByID(ctx context.Context, id uuid.UUID) (Project, error)
 	ProjectBySlug(ctx context.Context, slug string) (Project, error)
 	// Revoking twice keeps the first time.
 	RevokeIngestKey(ctx context.Context, arg RevokeIngestKeyParams) (int64, error)
 	// The server's version as an integer, e.g. 180001 for 18.1.
 	ServerVersionNum(ctx context.Context) (int32, error)
+	UserByEmail(ctx context.Context, email string) (User, error)
+	UserByID(ctx context.Context, id uuid.UUID) (User, error)
 }
 
 var _ Querier = (*Queries)(nil)

@@ -27,3 +27,17 @@ func Open(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	}
 	return pool, nil
 }
+
+// OpenLazy returns a pool for dsn without connecting: the first query
+// connects. A server uses it so that it starts, and answers its probes,
+// while PostgreSQL is still coming up; queries fail until it is reachable.
+func OpenLazy(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	if dsn == "" {
+		return nil, errors.New("postgres: empty DSN")
+	}
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: %w", err)
+	}
+	return pool, nil
+}
