@@ -166,6 +166,19 @@ func TestLineEndingsAndEmptyLines(t *testing.T) {
 	}
 }
 
+func TestEncodingsAreCaseInsensitive(t *testing.T) {
+	for _, enc := range []string{"GZIP", "Gzip", "x-gzip", "X-GZIP"} {
+		res, err := newService(&writer{}).IngestBatch(t.Context(), ingest.Batch{Key: secret, Encoding: enc, Body: gz(t, event(1))})
+		if err != nil || res.Accepted != 1 {
+			t.Errorf("%s: accepted %d, err %v", enc, res.Accepted, err)
+		}
+	}
+	res, err := newService(&writer{}).IngestBatch(t.Context(), ingest.Batch{Key: secret, Encoding: "IDENTITY", Body: strings.NewReader(event(1))})
+	if err != nil || res.Accepted != 1 {
+		t.Errorf("IDENTITY: accepted %d, err %v", res.Accepted, err)
+	}
+}
+
 func TestEmptyBatch(t *testing.T) {
 	for name, body := range map[string]io.Reader{"nil": nil, "empty": strings.NewReader(""), "blank lines": strings.NewReader("\n\n")} {
 		t.Run(name, func(t *testing.T) {

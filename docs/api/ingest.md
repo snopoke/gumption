@@ -9,7 +9,7 @@ Wire protocol). The contract is `POST /ingest/v1/events` in
 
 ```bash
 # A project's ingest key (created with the project; m1-002)
-KEY=gum_...
+KEY=gik_...
 printf '%s\n' "$EVENT1" "$EVENT2" | gzip | curl -sS \
   -H "Authorization: Bearer $KEY" \
   -H "Content-Encoding: gzip" \
@@ -20,7 +20,7 @@ printf '%s\n' "$EVENT1" "$EVENT2" | gzip | curl -sS \
 | Request | |
 | --- | --- |
 | `Authorization` | `Bearer <ingest key>`. The key names the project; the scheme is case-insensitive. Only `/ingest/v1` takes ingest keys, and they work nowhere else (security scheme `ingestKey`, `x-permission: ingest:write`). |
-| `Content-Encoding` | `gzip` (what SDKs send), or `identity` / absent for plain NDJSON. Anything else is 415. |
+| `Content-Encoding` | `gzip` (what SDKs send), or `identity` / absent for plain NDJSON. Case-insensitive, and `x-gzip` means `gzip` (RFC 9110). Anything else is 415. |
 | `Content-Type` | `application/x-ndjson`. The server does not check it. |
 | Body | One event per line. `\n` or `\r\n` endings; the last line needs none. Lines of only whitespace are skipped: they are not events, but they keep their line number. |
 | Limits | At most 1,000 events and 1 MB (1,048,576 bytes), both for the body as sent and for the NDJSON after decompression. |

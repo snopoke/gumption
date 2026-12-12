@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/snopoke/gumption/internal/domain"
@@ -108,7 +109,14 @@ func (s *Service) authenticate(ctx context.Context, secret string) (metastore.In
 // readBody reads the whole body and decompresses it, refusing more than
 // ingest.MaxBatchBytes before and after decompression.
 func readBody(encoding string, r io.Reader) ([]byte, error) {
-	if encoding != "" && encoding != ingest.EncodingGzip && encoding != ingest.EncodingIdentity {
+	// Content codings are case-insensitive (RFC 9110, 8.4.1); x-gzip is
+	// gzip (RFC 9110, 8.4.1.3).
+	switch strings.ToLower(encoding) {
+	case "", ingest.EncodingIdentity:
+		encoding = ingest.EncodingIdentity
+	case ingest.EncodingGzip, "x-gzip":
+		encoding = ingest.EncodingGzip
+	default:
 		return nil, fmt.Errorf("%w: %q; send gzip or identity", ingest.ErrUnsupportedEncoding, encoding)
 	}
 	if r == nil {

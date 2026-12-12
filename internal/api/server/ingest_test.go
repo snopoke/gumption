@@ -47,7 +47,7 @@ func postEvents(body string, header map[string]string) *http.Request {
 
 func TestPostIngestEventsAccepted(t *testing.T) {
 	c := loadContract(t)
-	f := &fakeIngest{res: ingest.Result{Accepted: 2, Rejected: []ingest.LineError{
+	f := &fakeIngest{res: ingest.Result{Accepted: 5, Rejected: []ingest.LineError{
 		{Line: 2, Field: "attempt", Reason: "must be at least 1"},
 		{Line: 4, Reason: "not a JSON object"},
 	}}}
@@ -61,7 +61,7 @@ func TestPostIngestEventsAccepted(t *testing.T) {
 	}
 	got := decode[gen.IngestResult](t, res.body)
 	field := "attempt"
-	want := gen.IngestResult{Accepted: 2, Rejected: 2, Errors: []gen.IngestLineError{
+	want := gen.IngestResult{Accepted: 5, Rejected: 2, Errors: []gen.IngestLineError{
 		{Line: 2, Field: &field, Reason: "must be at least 1"},
 		{Line: 4, Reason: "not a JSON object"},
 	}}
