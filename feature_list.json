@@ -195,7 +195,7 @@
         "Coverage for internal/identity at least 90%."
       ],
       "evidence": [],
-      "notes": ""
+      "notes": "Built in PR #45 (draft, under review). Auth design and decisions: docs/api/auth.md and claude-progress.md Session 026. Merging with PR #44 needs a routes entry for POST /ingest/v1/events and ingest:write in identity.Actions() (session-handoff.md)."
     },
     {
       "id": "m1-009",
