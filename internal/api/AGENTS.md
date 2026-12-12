@@ -3,8 +3,9 @@
 ## Purpose
 Owns: Handlers generated from OpenAPI; thin mapping to services (docs/design.md → Modules and boundaries).
 
-Status: probes only (m0-006). `GET /healthz` and `GET /readyz` are served;
-the contract's conventions are in `docs/api/conventions.md`.
+Status: probes (m0-006) and ingest (m1-003). `GET /healthz`, `GET /readyz`
+and `POST /ingest/v1/events` are served; the contract's conventions are in
+`docs/api/conventions.md`, ingest in `docs/api/ingest.md`.
 
 ## Public interface
 `port.go`, package `github.com/snopoke/gumption/internal/api`:
@@ -16,7 +17,9 @@ Packages:
   (human-owned) with `api/oapi-codegen.yaml`. Generated files only.
 - `internal/api/server`: `server.New(Options)` returns the `http.Handler`
   that `cmd/gumption serve` mounts; it implements `gen.StrictServerInterface`
-  and answers every error as RFC 9457 problem details.
+  and answers every error as RFC 9457 problem details. `Options.Ingest`
+  (an `ingest.Service`) serves `POST /ingest/v1/events` (`ingest.go`); nil
+  answers 503.
 
 The root package is the port. Implementations (adapters, built-in plugins,
 generated code) go in subpackages of `internal/api/`, which only this module
@@ -35,6 +38,8 @@ and `cmd/gumption` may import (ADR 0002).
 - Real responses match the contract: the tests in `internal/api/server`
   validate them with kin-openapi.
 - Handlers call service ports only, never adapters (`.go-arch-lint.yml`).
+- Ingest answers show the error text only for client errors (400, 413,
+  415); 401 and 503 never show the cause (`TestPostIngestEventsErrors`).
 
 ## Allowed imports
 Design cell: `platform`, `domain`, service ports only, never adapters.
@@ -59,5 +64,9 @@ human-owned: propose an ADR, never work around the rule.
 - The tests load the spec with kin-openapi, whose OpenAPI 3.1 support is
   partial: check that a 3.1-only construct (`type: [string, "null"]`) loads
   and generates before using it.
+- The generated code does not bind `Authorization`: the strict middleware
+  `withAuthorization` puts the header in the context and `bearerToken`
+  reads it. A 500 is not declared per operation, so tests of it cannot use
+  the contract validator (`TestPostIngestEventsUnexpectedErrorIs500`).
 - `gumption serve` has no graceful shutdown yet: it needs a supervised
   goroutine from `internal/platform` (naked `go` statements fail lint).

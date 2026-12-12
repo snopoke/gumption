@@ -116,6 +116,9 @@ func simulate(f simFlags, stdout, stderr io.Writer) error {
 	n, err := sim.Stream(ctx, gen, sink, pacing)
 	err = errors.Join(err, closeSink())
 	logf(stderr, "gumption sim: %d events, seed %d, start %s\n", n, opts.Seed, opts.Start.UTC().Format(time.RFC3339Nano))
+	if hs, ok := sink.(*sim.HTTPSink); ok {
+		logf(stderr, "gumption sim: ingest accepted %d, rejected %d\n", hs.Accepted, hs.Rejected)
+	}
 	return err
 }
 

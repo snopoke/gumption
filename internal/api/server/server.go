@@ -11,6 +11,7 @@ import (
 
 	"github.com/snopoke/gumption/internal/api"
 	"github.com/snopoke/gumption/internal/api/gen"
+	"github.com/snopoke/gumption/internal/ingest"
 )
 
 // DefaultCheckTimeout bounds each readiness check when Options.CheckTimeout
@@ -23,6 +24,8 @@ type Options struct {
 	Checks []api.ReadinessCheck
 	// CheckTimeout bounds each check; zero means DefaultCheckTimeout.
 	CheckTimeout time.Duration
+	// Ingest takes POST /ingest/v1/events; nil answers 503.
+	Ingest ingest.Service
 }
 
 // New returns the handler for every operation in api/openapi.yaml. Requests
@@ -32,7 +35,7 @@ func New(opts Options) http.Handler {
 	if opts.CheckTimeout <= 0 {
 		opts.CheckTimeout = DefaultCheckTimeout
 	}
-	strict := gen.NewStrictHandlerWithOptions(&operations{opts: opts}, nil, gen.StrictHTTPServerOptions{
+	strict := gen.NewStrictHandlerWithOptions(&operations{opts: opts}, []gen.StrictMiddlewareFunc{withAuthorization}, gen.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc:  requestError,
 		ResponseErrorHandlerFunc: responseError,
 	})

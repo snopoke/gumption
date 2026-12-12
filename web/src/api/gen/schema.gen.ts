@@ -46,6 +46,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ingest/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a batch of task events
+         * @description Takes a batch of task events of protocol v1 (`schema/event.v1.json`)
+         *     as NDJSON, one event per line, normally gzip-compressed
+         *     (`Content-Encoding: gzip`). A batch holds at most 1,000 events and
+         *     1 MB (1,048,576 bytes), both the request body as sent and the NDJSON
+         *     after decompression. Empty lines are skipped and do not count as
+         *     events.
+         *
+         *     Each line is checked on its own: one bad line never fails the batch.
+         *     The answer is 202 with how many events were accepted and rejected,
+         *     and the reason for every rejected line. The server records its own
+         *     receive time on every accepted event. Accepted events are
+         *     idempotent by `event_id`, so a client may resend a batch after an
+         *     error.
+         */
+        post: operations["postIngestEvents"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -112,6 +144,33 @@ export interface components {
         ReadinessProblem: components["schemas"]["Problem"] & {
             checks: components["schemas"]["CheckResult"][];
         };
+        /** @description The outcome of one ingest batch. */
+        IngestResult: {
+            /**
+             * Format: int32
+             * @description Events that passed validation and were stored.
+             */
+            accepted: number;
+            /**
+             * Format: int32
+             * @description Lines that were not stored; each has an entry in `errors`.
+             */
+            rejected: number;
+            /** @description One entry per rejected line, in line order. Empty when every event was accepted. */
+            errors: components["schemas"]["IngestLineError"][];
+        };
+        /** @description Why one line of a batch was rejected. */
+        IngestLineError: {
+            /**
+             * Format: int32
+             * @description The 1-based line number in the (decompressed) NDJSON body.
+             */
+            line: number;
+            /** @description The field that broke a rule, as a path such as `attempt`, `tags.tenant` or `error.stack[3].filename`. Absent when the line as a whole is malformed. */
+            field?: string;
+            /** @description The rule the line broke. */
+            reason: string;
+        };
     };
     responses: never;
     parameters: {
@@ -173,6 +232,80 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ReadinessProblem"];
+                };
+            };
+        };
+    };
+    postIngestEvents: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description `gzip` (what SDKs send) or `identity` (plain NDJSON). Absent means `identity`. */
+                "Content-Encoding"?: "gzip" | "identity";
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-ndjson": string;
+            };
+        };
+        responses: {
+            /** @description The batch was read. Accepted events are stored; rejected lines are listed with the reason. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            /** @description The body cannot be read, for example it is not valid gzip. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The ingest key is missing, unknown, revoked or expired. */
+            401: {
+                headers: {
+                    /** @description `Bearer` */
+                    "WWW-Authenticate"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The batch holds more than 1,000 events or more than 1 MB. Nothing was stored; split the batch and resend. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `Content-Encoding` is neither `gzip` nor `identity`. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The key could not be checked or the events could not be stored. Nothing is lost by resending the batch later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

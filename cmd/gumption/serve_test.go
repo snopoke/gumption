@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net"
@@ -10,6 +11,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/snopoke/gumption/internal/api/server"
+	"github.com/snopoke/gumption/internal/metastore"
 )
 
 // syncBuffer is a bytes.Buffer safe for the serving goroutine and the test.
@@ -37,7 +43,7 @@ func TestServeAnswersHealthz(t *testing.T) {
 	}
 	var stderr syncBuffer
 	done := make(chan int)
-	go func() { done <- serve(ln, &stderr) }()
+	go func() { done <- serve(ln, server.Options{}, &stderr) }()
 
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ln.Addr().String()+"/healthz", nil)
 	if err != nil {
@@ -164,6 +170,48 @@ func TestRoutesSplitAPIFromUI(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		if got := rec.Body.String(); got != want {
 			t.Errorf("GET %s went to %q, want %q", target, got, want)
+		}
+	}
+}
+
+func TestRunServeReportsBadPostgresDSN(t *testing.T) {
+	clearConfigEnv(t)
+	// Valid for the configuration, refused by the driver.
+	t.Setenv("GUMPTION_POSTGRES_DSN", "postgres://u:p@127.0.0.1/db?sslmode=bogus")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"serve", "--listen", "127.0.0.1:0"}, &stdout, &stderr); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if !strings.Contains(stderr.String(), "gumption serve: postgres: ") || strings.Contains(stderr.String(), "u:p@") {
+		t.Errorf("stderr = %q, want the postgres error without the password", stderr.String())
+	}
+}
+
+// fakeKeys accepts one secret, for project 0193f0c2-0000-7000-8000-000000000001.
+type fakeKeys struct{}
+
+func (fakeKeys) AuthenticateIngestKey(_ context.Context, secret string) (metastore.IngestKey, error) {
+	if secret != "gum_ok" {
+		return metastore.IngestKey{}, metastore.ErrNotFound
+	}
+	return metastore.IngestKey{ProjectID: uuid.MustParse("0193f0c2-0000-7000-8000-000000000001")}, nil
+}
+
+// TestServeWiresIngest posts through the handler serve builds: the key is
+// checked and droppedEvents takes the batch.
+func TestServeWiresIngest(t *testing.T) {
+	h := routes(server.New(apiOptions(fakeKeys{}, droppedEvents{})), http.NotFoundHandler())
+	line := `{"v":1,"event_id":"0193f0c2-6b1e-7a3c-9f00-5d2b8c4e1a77","type":"enqueued","ts":"2026-11-25T18:04:11Z","task_id":"t","attempt":1,"task_name":"a.b"}`
+	for key, want := range map[string]string{
+		"gum_ok":  `{"accepted":1,"errors":[],"rejected":0}`,
+		"gum_bad": `"status":401`,
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/ingest/v1/events", strings.NewReader(line+"\n"))
+		req.Header.Set("Authorization", "Bearer "+key)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("key %s: status %d, body %s; want %s", key, rec.Code, rec.Body, want)
 		}
 	}
 }

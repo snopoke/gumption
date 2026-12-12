@@ -25,6 +25,10 @@ Every operation declares the permission it needs in `x-permission`:
 
 - `public`: anyone may call it, without credentials. The operation must also
   set `security: []`. Only the probes are public today.
+- The ingest operations (`/ingest/v1/...`) use their own security scheme,
+  `ingestKey` (a project's ingest key as `Authorization: Bearer <key>`), and
+  `x-permission: ingest:write`; user sessions and API tokens do not work
+  there, and ingest keys work nowhere else. See [ingest](ingest.md).
 - `<resource>:<action>`, for example `runs:read` or `alert-rules:write`: the
   action handlers pass to `identity.Authorize` (docs/design.md → Access model).
   The list of actions is defined with the identity module (M1).

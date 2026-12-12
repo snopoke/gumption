@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -141,6 +142,10 @@ type HTTPSink struct {
 	Client *http.Client
 	buf    bytes.Buffer
 	count  int
+
+	// Accepted and Rejected add up the counts of the 202 answers
+	// (POST /ingest/v1/events). An answer without them adds nothing.
+	Accepted, Rejected int
 }
 
 // Write adds a line to the batch, sending the batch first if the line would
@@ -201,6 +206,7 @@ func (s *HTTPSink) send(req *http.Request) (err error) {
 	}
 	defer func() { err = errors.Join(err, resp.Body.Close()) }()
 	if resp.StatusCode >= 200 && resp.StatusCode <= 299 {
+		s.addCounts(resp.Body)
 		return nil
 	}
 	snippet, readErr := io.ReadAll(io.LimitReader(resp.Body, 512))
@@ -208,4 +214,19 @@ func (s *HTTPSink) send(req *http.Request) (err error) {
 		snippet = nil // the status alone says what went wrong
 	}
 	return fmt.Errorf("POST %s: %s: %s", req.URL.Redacted(), resp.Status, bytes.TrimSpace(snippet))
+}
+
+// addCounts adds the accepted and rejected counts of an ingest answer. A
+// body that is not an ingest result (another server, a proxy) is ignored:
+// the counts are a report, and the batch was taken.
+func (s *HTTPSink) addCounts(body io.Reader) {
+	var res struct {
+		Accepted *int `json:"accepted"`
+		Rejected *int `json:"rejected"`
+	}
+	if err := json.NewDecoder(io.LimitReader(body, MaxBatchBytes)).Decode(&res); err != nil || res.Accepted == nil || res.Rejected == nil {
+		return
+	}
+	s.Accepted += *res.Accepted
+	s.Rejected += *res.Rejected
 }

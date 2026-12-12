@@ -27,6 +27,10 @@ servers:
 tags:
   - name: health
     description: Probes for load balancers and orchestrators.
+  - name: ingest
+    description: |
+      Event intake for SDKs and integrations (docs/design.md -> Wire
+      protocol). Authenticated by a project's ingest key, not by a user.
 # Every operation needs a user session or a personal API token unless it
 # overrides this with `security: []` (only `x-permission: public` ones may).
 security:
@@ -72,6 +76,86 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ReadinessProblem"
+  /ingest/v1/events:
+    post:
+      operationId: postIngestEvents
+      tags: [ingest]
+      summary: Send a batch of task events
+      description: |
+        Takes a batch of task events of protocol v1 (`schema/event.v1.json`)
+        as NDJSON, one event per line, normally gzip-compressed
+        (`Content-Encoding: gzip`). A batch holds at most 1,000 events and
+        1 MB (1,048,576 bytes), both the request body as sent and the NDJSON
+        after decompression. Empty lines are skipped and do not count as
+        events.
+
+        Each line is checked on its own: one bad line never fails the batch.
+        The answer is 202 with how many events were accepted and rejected,
+        and the reason for every rejected line. The server records its own
+        receive time on every accepted event. Accepted events are
+        idempotent by `event_id`, so a client may resend a batch after an
+        error.
+      security:
+        - ingestKey: []
+      x-permission: ingest:write
+      parameters:
+        - name: Content-Encoding
+          in: header
+          required: false
+          description: "`gzip` (what SDKs send) or `identity` (plain NDJSON). Absent means `identity`."
+          schema:
+            type: string
+            enum: [gzip, identity]
+      requestBody:
+        required: true
+        content:
+          application/x-ndjson:
+            schema:
+              type: string
+              format: binary
+              description: Events of protocol v1, one JSON object per line.
+      responses:
+        "202":
+          description: The batch was read. Accepted events are stored; rejected lines are listed with the reason.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResult"
+        "400":
+          description: The body cannot be read, for example it is not valid gzip.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "401":
+          description: The ingest key is missing, unknown, revoked or expired.
+          headers:
+            WWW-Authenticate:
+              description: "`Bearer`"
+              schema:
+                type: string
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "413":
+          description: The batch holds more than 1,000 events or more than 1 MB. Nothing was stored; split the batch and resend.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "415":
+          description: The `Content-Encoding` is neither `gzip` nor `identity`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "503":
+          description: The key could not be checked or the events could not be stored. Nothing is lost by resending the batch later.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   securitySchemes:
     sessionCookie:
@@ -83,6 +167,10 @@ components:
       type: http
       scheme: bearer
       description: "Personal API token, sent as `Authorization: Bearer <token>`."
+    ingestKey:
+      type: http
+      scheme: bearer
+      description: "A project's ingest key, sent as `Authorization: Bearer <key>`. Only the /ingest/v1 operations take it."
   parameters:
     Project:
       name: project
@@ -202,3 +290,42 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/CheckResult"
+    IngestResult:
+      type: object
+      description: The outcome of one ingest batch.
+      required: [accepted, rejected, errors]
+      properties:
+        accepted:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+          description: Events that passed validation and were stored.
+        rejected:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 1000
+          description: Lines that were not stored; each has an entry in `errors`.
+        errors:
+          type: array
+          maxItems: 1000
+          description: One entry per rejected line, in line order. Empty when every event was accepted.
+          items:
+            $ref: "#/components/schemas/IngestLineError"
+    IngestLineError:
+      type: object
+      description: Why one line of a batch was rejected.
+      required: [line, reason]
+      properties:
+        line:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The 1-based line number in the (decompressed) NDJSON body.
+        field:
+          type: string
+          description: The field that broke a rule, as a path such as `attempt`, `tags.tenant` or `error.stack[3].filename`. Absent when the line as a whole is malformed.
+        reason:
+          type: string
+          description: The rule the line broke.
