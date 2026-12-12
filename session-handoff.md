@@ -2,32 +2,33 @@
 
 ## Verified Now
 
-- m1-002 (projects and hashed ingest keys) is `passing`. Review round 3 gave **Accept** on 375e4ea, after Revise in rounds 1 and 2. PR #43 is marked ready. The PR touches human-owned paths (the migration, `.github/workflows/ci.yml`, `docs/design.md`, `docs/adr/`, `docs/harness/`), so the owner merges it.
-- The same PR applies the owner's answers D-012 (B) and D-013 (A).
-- Verification run: `just check` exit 0, now with contracts and gitleaks. `just test-integration && just coverage origin/main` exit 0 (metastore 88.4-88.5%). CI run 48856076515 green on 375e4ea. D-012 canaries 5/5 ok (`docs/evidence/m1-002/verification.md`).
+- m1-003 (ingest endpoint) is implemented on `sk/awesome-euler-5t671u`, PR #44 (draft until review Accept). Status `in_progress` until the reviewer accepts.
+- `POST /ingest/v1/events` answers 202 with accepted/rejected counts and a reason per rejected line; 400/401/413/415/503 as problem details (docs/api/ingest.md).
+- Verification run: `just check` exit 0; `just test-integration && just coverage origin/main` exit 0 (`internal/ingest` 97.6%); `just e2e` 6 passed; mutation checks caught (`docs/evidence/m1-003/verification.md`).
 
 ## Changed This Session
 
-- Code: `internal/metastore` (port: `ProjectStore`, `IngestKeyStore`; adapter: `postgres.Store`), `schema/postgres/00002_projects_ingest_keys.sql`, sqlc queries and overrides, and the `github.com/google/uuid` dependency.
-- Harness and CI (D-012): `just check` = previous recipes + `contracts` + `secrets`. CI's `check` job fetches the full history and sets `BASE_SHA`. The `contracts` job is removed, and `security` runs only govulncheck and npm audit. `scripts/canaries.py` gates are `check` (with `BASE_SHA`) and coverage.
-- Decisions: D-012 and D-013 are recorded as decided (`DECISIONS.md`, `docs/decisions/archive.md`). Their issues #40 and #41 are closed with a comment that links PR #43.
+- Contract: `api/openapi.yaml` (human-owned): the operation, `ingestKey` scheme, `IngestResult`, `IngestLineError`. Regenerated Go server and TS client.
+- Code: `internal/ingest` (port + `intake`), `internal/eventstore/port.go` (`EventWriter`, `ReceivedEvent`), `internal/api/server/ingest.go`, `internal/metastore/postgres.OpenLazy`, `cmd/gumption/serve.go` (wiring, `droppedEvents`), `cmd/gumption/sim` (accepted/rejected totals).
+- Docs: `docs/api/ingest.md` (new), conventions, protocol, sim pages; AGENTS.md of ingest, api, eventstore.
 
 ## Broken Or Unverified
 
 - No known defects.
-- `just check` now needs git history: `origin/main` (or `$BASE_SHA`) for the contract checks, and the commits for gitleaks. A tarball or a shallow clone fails `contracts` with "no base", by design.
-- Docker Hub returns 429 in this sandbox. Pull the images from `mirror.gcr.io` and tag them with the compose names (see claude-progress.md).
-- The full `just canaries` (22 cases, needs Docker) was not rerun. Only the control, go-lint and the 3 canaries that moved gates were run.
+- `gumption serve` **drops** accepted events until m1-004 implements `eventstore.EventWriter` in ClickHouse. Do not describe ingest as storing events until then.
+- Not run with a real `gumption serve` binary against PostgreSQL by hand; the integration test uses the same wiring (`routes(server.New(apiOptions(...)))`) in-process.
+- `docs/harness/quality-document.md` still says "no ingest endpoint" (human-owned).
+- Docker Hub returns 429 in this sandbox: pull from `mirror.gcr.io` and tag with the compose names.
 
 ## Next Best Step
 
-- If PR #43 is still open, it waits on the owner's merge. Do not stack m1-003 on it until it merges: m1-003 depends on m1-002 being `passing`.
-- After the merge, the next feature is m1-003 (ingest endpoint). It changes `api/openapi.yaml` (human-owned). It uses `IngestKeyStore.AuthenticateIngestKey`.
-- `docs/design.md` -> M0 exit gate still says "`just check` runs every guardrail" (historical; reviewer note, left for an owner docs change).
-- What must not change without the owner: `docs/design.md`, the coverage floors, and the lint limits.
+- If PR #44 is still in review: finish the review rounds (rubric in docs/harness/evaluator-rubric.md), then mark passing and ready. It touches `api/openapi.yaml`, so the owner merges it.
+- After the merge: m1-004 (ClickHouse `task_events`, `task_runs`) implements `eventstore.EventWriter` (idempotent on project + event ID, see the port doc) and replaces `droppedEvents` in `cmd/gumption/serve.go`. It is a migration: the owner merges it too.
+- What must not change without the owner: `api/openapi.yaml`, `docs/design.md`, the coverage floors, the lint limits.
 
 ## Commands
 
 - Startup: `./init.sh`. Install mise first: `curl -fsSL https://mise.run | sh`, then put `~/.local/bin` on PATH.
 - Verification: `./scripts/verify.sh` (= `mise exec -- just check`).
-- CI-only checks, run locally: `just test-integration && just coverage origin/main` (Docker: start it with `dockerd &`), `just vulncheck npm-audit`, `just e2e`.
+- CI-only checks, run locally: `just test-integration && just coverage origin/main` (Docker: `dockerd &`), `just vulncheck npm-audit`, `just e2e`.
+- Ingest test alone: `go test -tags integration -run TestIngestTakesSimOutput ./cmd/gumption/`.
