@@ -135,7 +135,7 @@ func writeAuthError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, identity.ErrUnauthenticated):
 		w.Header().Set("WWW-Authenticate", `Bearer realm="gumption"`)
-		writeProblem(w, http.StatusUnauthorized, "log in, or send a personal API token")
+		writeProblem(w, http.StatusUnauthorized, "a session is required: log in first")
 	case errors.Is(err, identity.ErrForbidden):
 		writeProblem(w, http.StatusForbidden, err.Error())
 	default:
