@@ -183,8 +183,8 @@
       "area": "identity",
       "title": "Bootstrap auth: first-user admin, password login, sessions",
       "user_visible_behavior": "The first user to sign up becomes instance admin and can log in; the UI and API require a session or token.",
-      "status": "not_started",
-      "owner": null,
+      "status": "in_progress",
+      "owner": "sk/awesome-euler-swtk1f",
       "depends_on": [
         "m1-002"
       ],
