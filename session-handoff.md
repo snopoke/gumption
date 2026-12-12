@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- m1-008 (bootstrap auth) is built on `sk/awesome-euler-swtk1f`, draft PR #45. Review is pending (see the PR description for rounds).
+- m1-008 (bootstrap auth) is `passing`: review round 2 gave **Accept** on e4cac1e (round 1 Revise, fixed). PR #45 is marked ready and waits on the owner's merge: it touches `api/openapi.yaml`, `schema/postgres/00003_users_sessions.sql` and `internal/identity/`.
 - Local verification on the PR head: `./scripts/verify.sh` exit 0; `just test-integration && just coverage origin/main` exit 0 (identity 100%, no module dropped); `just e2e` 11 passed with screenshots in `docs/evidence/m1-008/`. Full table: `docs/evidence/m1-008/verification.md`.
 - PR #44 (m1-003 ingest endpoint) is ready and waits on the owner's merge (contract change).
 
@@ -27,12 +27,14 @@
   4. Add `ingest:write` to `identity.Actions()`, or `TestEveryPermissionIsAnAction` fails.
   5. #44's `withAuthorization` strict middleware can stay.
   6. Combine `serverOptions` (auth) with #44's `apiOptions` (ingest).
+- `TestAuthorizeIsTheOnlyCheck` is syntactic: a role copied into a variable before the check, or an aliased `SessionPrincipal`, is not caught. Harden it (type-based) when project roles arrive in m3-007.
+- The 401 answer sends `WWW-Authenticate: Bearer` although bearer tokens arrive only in m3-007.
 - Login throttling is not implemented (argon2id only slows brute force).
 - `docs/harness/quality-document.md` (human-owned) still says identity is "not built".
 
 ## Next Best Step
 
-- If PR #45 is not yet Accepted: finish its review rounds (reviewer = fresh subagent; brief in the builder prompt).
+- PR #44 and PR #45 wait on the owner. Do not start m1-004 or m1-009 until #44 merges (they depend on m1-003). m1-011 needs m1-007. If neither has merged, no feature is ready: say so and stop.
 - After the owner merges #44 and #45: m1-004 (ClickHouse `task_events`/`task_runs`; replaces `droppedEvents`). m1-009 (Python SDK) is also ready once m1-003 is merged.
 - What must not change without the owner: `docs/design.md`, the coverage floors, the lint limits, CI workflows.
 

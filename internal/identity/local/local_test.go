@@ -274,6 +274,15 @@ func TestLogInSpendsAHashOnUnknownEmails(t *testing.T) {
 	}
 }
 
+// TestDummyPasswordNeverLogsIn: the dummy hash's password is in the source,
+// so an unknown email with it must still be refused (review round 2).
+func TestDummyPasswordNeverLogsIn(t *testing.T) {
+	s := newService(t, newMemStore())
+	if _, err := s.LogIn(context.Background(), "nobody@example.com", "gumption dummy password"); !errors.Is(err, identity.ErrUnauthenticated) {
+		t.Errorf("unknown email with the dummy password: %v, want ErrUnauthenticated", err)
+	}
+}
+
 func TestLogInStoreErrors(t *testing.T) {
 	store := newMemStore()
 	s := newService(t, store)
