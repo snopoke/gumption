@@ -8,7 +8,7 @@ anything CI does can be run locally the same way.
 | --- | --- | --- |
 | `check` | `./init.sh` → `just check`, full history, with `BASE_SHA` = the PR's base (the first parent of the merge commit CI checks out; on a push to `main`, the previous tip) | any guardrail in `just check` fails (harness, gen-check, gofmt, build, vet, lint, arch, canaries, unit tests, web checks, the contract checks below, gitleaks) |
 | `integration` | `just test-integration`, then `just coverage <base sha>` | an integration test fails (real PostgreSQL and ClickHouse via testcontainers), a module is under its coverage floor, or a module's coverage dropped against the PR's base |
-| `e2e` | `npx playwright install --with-deps chromium`, `just e2e` | the Playwright smoke test fails (light and dark, any console error). The screenshots are kept as the `e2e-screenshots` artifact |
+| `e2e` | `npx playwright install --with-deps chromium`, `just e2e` (needs Docker: `web/e2e/serve.sh` starts throwaway PostgreSQL and ClickHouse containers) | the Playwright smoke test fails (sign-up, login, light and dark, any console error). The screenshots are kept as the `e2e-screenshots` artifact |
 | `security` | `just vulncheck npm-audit` | govulncheck finds a vulnerability in Go code the binary calls, or `npm audit` reports a high or critical advisory in `web/` |
 | `verify` | after all of the above | any of them did not succeed (failed, cancelled or skipped) |
 

@@ -1,6 +1,7 @@
 // Routes, composed from features. Features never import each other
 // (dependency-cruiser); the app shell is where they meet.
 import { createRootRoute, createRoute, createRouter, Link, Outlet } from "@tanstack/react-router";
+import { AuthGate, LoginPage, SignUpPage, UserMenu } from "@/features/auth";
 import { ServerStatus } from "@/features/health";
 import { NotFoundPage } from "@/features/not-found";
 import { OverviewPage } from "@/features/overview";
@@ -14,7 +15,10 @@ function RootLayout() {
             <img src="/favicon.svg" alt="" className="size-6 dark:invert" />
             Gumption
           </Link>
-          <ServerStatus />
+          <div className="flex items-center gap-3">
+            <ServerStatus />
+            <UserMenu />
+          </div>
         </div>
       </header>
       <main className="flex w-full flex-1 px-4 py-8">
@@ -29,13 +33,37 @@ const rootRoute = createRootRoute({
   notFoundComponent: NotFoundPage,
 });
 
-const overviewRoute = createRoute({
+// Every screen with data sits under this layout, which only a logged-in
+// user passes (the API refuses them anyway; this sends people to log in).
+const authenticatedRoute = createRoute({
   getParentRoute: () => rootRoute,
+  id: "authenticated",
+  component: () => (
+    <AuthGate>
+      <Outlet />
+    </AuthGate>
+  ),
+});
+
+const overviewRoute = createRoute({
+  getParentRoute: () => authenticatedRoute,
   path: "/",
   component: OverviewPage,
 });
 
-const routeTree = rootRoute.addChildren([overviewRoute]);
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  component: LoginPage,
+});
+
+const signUpRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/signup",
+  component: SignUpPage,
+});
+
+const routeTree = rootRoute.addChildren([authenticatedRoute.addChildren([overviewRoute]), loginRoute, signUpRoute]);
 
 export function createAppRouter() {
   return createRouter({ routeTree, defaultPreload: "intent" });

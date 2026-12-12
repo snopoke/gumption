@@ -4,8 +4,11 @@
 Owns: React SPA, embedded in the binary with `go:embed` (docs/design.md →
 Modules and boundaries, and → Frontend for the screens and principles).
 
-Status: skeleton (m0-007). The app shell, a placeholder overview, a not-found
-page and a server status badge that polls `GET /healthz`.
+Status: skeleton (m0-007) plus auth (m1-008). The app shell, a placeholder
+overview, a not-found page, a server status badge that polls `GET /healthz`,
+and `features/auth`: sign-up of the first user, login, logout, and
+`AuthGate`, which sends anonymous visitors to `/login` (or `/signup` on a new
+install).
 
 Stack (docs/design.md → Technology choices): Vite, React 19, TypeScript
 strict, TanStack Router (code-based routes) + TanStack Query, Tailwind CSS v4,
@@ -20,7 +23,9 @@ shadcn/ui (new-york, zinc) copied into `src/components/ui/` as code we own.
 - `src/features/<screen>/`: one directory per screen or widget, exporting
   through its `index.ts`.
 - `src/app/`: the shell and routes (`router.tsx`); the one place features
-  meet.
+  meet. Screens with data go under the `authenticated` layout route
+  (`AuthGate`); `/login` and `/signup` sit outside it. `App.test.tsx` drives
+  the whole shell against a fake server.
 - `src/components/ui/`, `src/lib/`: shared, feature-free code.
 - `embed.go`: Go package `github.com/snopoke/gumption/web`. Embeds `dist/`
   and serves it (`web.Handler()`); `cmd/gumption` mounts it at `/` behind the
@@ -55,6 +60,10 @@ shadcn/ui (new-york, zinc) copied into `src/components/ui/` as code we own.
   carries a CSP with `script-src 'self'` (the test spells out the whole
   policy); the smoke test fails on any console error, CSP violations
   included.
+- The client sends the session's CSRF token (`X-CSRF-Token`) on every
+  unsafe request (`src/api/client.ts`, `setCsrfToken`); features never set
+  the header themselves. `useSession` records the token whenever it reads
+  the session.
 - Calm by default: healthy states are neutral grey; colour (with an icon)
   only for warning and failure.
 
@@ -71,9 +80,13 @@ Design cell: generated API client only.
 - Unit: `just web-test` (Vitest + Testing Library, jsdom). Give a component a
   client with a stub `fetch` through `ApiProvider`; do not mock globals.
 - Go: `go test ./web/`.
-- Smoke: `just e2e` builds the SPA and `bin/gumption`, starts
-  `gumption serve` on 127.0.0.1:18080 (`GUMPTION_E2E_PORT`) and runs
-  Playwright in light and dark mode; screenshots go to
+- Smoke: `just e2e` builds the SPA and `bin/gumption`, then Playwright runs
+  `e2e/serve.sh`, which starts throwaway PostgreSQL and ClickHouse
+  containers (needs Docker; override the images with
+  `GUMPTION_E2E_POSTGRES_IMAGE` / `GUMPTION_E2E_CLICKHOUSE_IMAGE`), migrates
+  them and serves on 127.0.0.1:18080 (`GUMPTION_E2E_PORT`). The `setup`
+  project signs up the first user (`e2e/signup.setup.ts`) and saves the
+  session; the light and dark projects start logged in; screenshots go to
   `web/test-results/screenshots/`. Needs Chromium: `npx playwright install
   chromium`, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE`. Not part of
   `just check`; CI runs it in the `e2e` job and keeps the screenshots as

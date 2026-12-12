@@ -44,6 +44,16 @@ func hashPassword(password string, p Params, r io.Reader) (string, error) {
 
 var b64 = base64.RawStdEncoding.Strict()
 
+// dummyHash is a hash, at cost p, that no password a user types matches in
+// practice; LogIn verifies against it when the email is unknown. It needs no
+// secrecy, so its salt is fixed.
+func dummyHash(p Params) string {
+	salt := make([]byte, saltLen)
+	key := argon2.IDKey([]byte("gumption dummy password"), salt, p.Time, p.Memory, p.Threads, keyLen)
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, p.Memory, p.Time, p.Threads,
+		b64.EncodeToString(salt), b64.EncodeToString(key))
+}
+
 // verifyPassword reports whether password matches hash, with the parameters
 // stored in the hash (so hashes made with older parameters still verify).
 func verifyPassword(password, hash string) (bool, error) {

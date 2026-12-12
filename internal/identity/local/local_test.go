@@ -112,11 +112,7 @@ func (m *memStore) DeleteSession(_ context.Context, hash []byte) error {
 
 func newService(t *testing.T, store Store, opts ...Option) *Service {
 	t.Helper()
-	s, err := New(store, append([]Option{WithParams(cheap)}, opts...)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return s
+	return New(store, append([]Option{WithParams(cheap)}, opts...)...)
 }
 
 const pw = "correct horse battery"
@@ -376,16 +372,13 @@ func TestTokensAreRandom(t *testing.T) {
 }
 
 func TestRandomFailure(t *testing.T) {
-	if _, err := New(newMemStore(), WithParams(cheap), WithRandom(bytes.NewReader(nil))); err == nil {
-		t.Error("New with an empty random source must fail (dummy hash salt)")
-	}
-	// Enough random for the dummy salt and the user's salt, not the token.
-	s := newService(t, newMemStore(), WithRandom(bytes.NewReader(make([]byte, 2*saltLen))))
+	// Enough random for the user's salt, not the token.
+	s := newService(t, newMemStore(), WithRandom(bytes.NewReader(make([]byte, saltLen))))
 	if _, err := s.SignUp(context.Background(), "ada@example.com", "Ada", pw); err == nil {
 		t.Error("SignUp must fail when no token can be drawn")
 	}
-	// Enough only for the dummy salt: the password salt fails.
-	s = newService(t, newMemStore(), WithRandom(bytes.NewReader(make([]byte, saltLen))))
+	// No random at all: the password salt fails.
+	s = newService(t, newMemStore(), WithRandom(bytes.NewReader(nil)))
 	if _, err := s.SignUp(context.Background(), "ada@example.com", "Ada", pw); err == nil {
 		t.Error("SignUp must fail when no salt can be drawn")
 	}
@@ -437,9 +430,12 @@ func TestDefaultParams(t *testing.T) {
 	if ok, verr := verifyPassword(pw+"x", h); ok || verr != nil {
 		t.Errorf("wrong password verified: %v %v", ok, verr)
 	}
-	s, err := New(newMemStore())
-	if err != nil || s.params != DefaultParams || s.ttl != DefaultSessionTTL {
-		t.Errorf("New defaults: %+v, %v", s, err)
+	s := New(newMemStore())
+	if s.params != DefaultParams || s.ttl != DefaultSessionTTL {
+		t.Errorf("New defaults: %+v", s)
+	}
+	if ok, verr := verifyPassword("gumption dummy password", s.dummyHash); !ok || verr != nil {
+		t.Errorf("the dummy hash is not a valid argon2id hash: %v %v", ok, verr)
 	}
 }
 

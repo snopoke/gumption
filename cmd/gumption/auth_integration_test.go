@@ -117,11 +117,7 @@ func startAuthServer(t *testing.T) (string, *pgxpool.Pool) {
 	if _, err = postgres.Migrate(ctx, pool, schema.Postgres()); err != nil {
 		t.Fatal(err)
 	}
-	opts, err := serverOptions(pool)
-	if err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(routes(server.New(opts), web.Handler()))
+	srv := httptest.NewServer(routes(server.New(serverOptions(postgres.NewStore(pool))), web.Handler()))
 	t.Cleanup(srv.Close)
 	return srv.URL, pool
 }

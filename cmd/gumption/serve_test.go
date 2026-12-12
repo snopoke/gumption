@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -10,8 +12,12 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/snopoke/gumption/internal/api/server"
+	"github.com/snopoke/gumption/internal/metastore"
 )
 
 // syncBuffer is a bytes.Buffer safe for the serving goroutine and the test.
@@ -169,3 +175,49 @@ func TestRoutesSplitAPIFromUI(t *testing.T) {
 		}
 	}
 }
+
+func TestRunServeReportsBadPostgresDSN(t *testing.T) {
+	clearConfigEnv(t)
+	// Valid for the configuration, refused by the pool: a bad pool option.
+	t.Setenv("GUMPTION_POSTGRES_DSN", "postgres://127.0.0.1/gumption?pool_max_conns=many")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"serve", "--listen", "127.0.0.1:0"}, &stdout, &stderr); code != 1 {
+		t.Errorf("exit code = %d, want 1", code)
+	}
+	if want := "gumption serve: postgres: "; !strings.Contains(stderr.String(), want) {
+		t.Errorf("stderr = %q, want it to contain %q", stderr.String(), want)
+	}
+}
+
+// TestServerOptionsWireAuth: serve's API answers the auth operations with
+// the identity service, not 503 (the store here fails every call, so setup
+// answers 503 only through the service).
+func TestServerOptionsWireAuth(t *testing.T) {
+	opts := serverOptions(failingUsers{})
+	if opts.Auth == nil {
+		t.Fatal("serverOptions has no auth service")
+	}
+	if _, err := opts.Auth.SignUpOpen(t.Context()); !errors.Is(err, errUsersDown) {
+		t.Errorf("SignUpOpen = %v, want the store's error", err)
+	}
+}
+
+var errUsersDown = errors.New("users down")
+
+// failingUsers is a local.Store whose every call fails.
+type failingUsers struct{}
+
+func (failingUsers) AnyUser(context.Context) (bool, error) { return false, errUsersDown }
+func (failingUsers) CreateFirstUser(context.Context, string, string, string) (metastore.User, error) {
+	return metastore.User{}, errUsersDown
+}
+func (failingUsers) UserByEmail(context.Context, string) (metastore.User, error) {
+	return metastore.User{}, errUsersDown
+}
+func (failingUsers) CreateSession(context.Context, uuid.UUID, []byte, time.Duration) (metastore.Session, error) {
+	return metastore.Session{}, errUsersDown
+}
+func (failingUsers) ActiveSession(context.Context, []byte) (metastore.Session, metastore.User, error) {
+	return metastore.Session{}, metastore.User{}, errUsersDown
+}
+func (failingUsers) DeleteSession(context.Context, []byte) error { return errUsersDown }

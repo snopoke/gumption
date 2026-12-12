@@ -69,6 +69,8 @@ PostgreSQL added in 18 (`TestMigrateRoundTrip` checks the server version).
 | --- | --- | --- |
 | `projects` | `00002_projects_ingest_keys.sql` | ID (UUIDv7), slug (a DNS label, never UUID-shaped), name |
 | `ingest_keys` | `00002_projects_ingest_keys.sql` | per-project ingest keys: SHA-256 of the secret, a 12-character hint, `expires_at` (set by rotation), `revoked_at` |
+| `users` | `00003_users_sessions.sql` | ID (UUIDv7), email (trimmed, lowercased, unique), name, argon2id PHC `password_hash`, `instance_admin` (the first user) |
+| `sessions` | `00003_users_sessions.sql` | browser sessions: SHA-256 of the cookie token, `expires_at`; deleted with their user |
 
 The Go side is `internal/metastore` (ports `ProjectStore`, `IngestKeyStore`)
 and `internal/metastore/postgres.Store`; its `AGENTS.md` lists the rules

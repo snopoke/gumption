@@ -3,8 +3,11 @@
 ## Purpose
 Owns: Handlers generated from OpenAPI; thin mapping to services (docs/design.md → Modules and boundaries).
 
-Status: probes only (m0-006). `GET /healthz` and `GET /readyz` are served;
-the contract's conventions are in `docs/api/conventions.md`.
+Status: probes (m0-006) and auth (m1-008). `GET /healthz`, `GET /readyz`, and
+`/api/v1/auth/{setup,signup,login,session}` are served; every operation is
+authenticated and authorised by `authenticate` (`server/auth.go`) before its
+handler runs. The contract's conventions are in `docs/api/conventions.md`;
+auth in `docs/api/auth.md`.
 
 ## Public interface
 `port.go`, package `github.com/snopoke/gumption/internal/api`:
@@ -35,6 +38,16 @@ and `cmd/gumption` may import (ADR 0002).
 - Real responses match the contract: the tests in `internal/api/server`
   validate them with kin-openapi.
 - Handlers call service ports only, never adapters (`.go-arch-lint.yml`).
+- Every operation has an entry in `server.routes` (its `x-permission` and
+  whether it takes a JSON body) equal to the spec (`TestRoutesMatchContract`);
+  a served pattern without one answers 500, never runs unchecked. Every
+  non-public operation answers 401 without a session
+  (`TestEveryProtectedOperationRefusesAnonymous`). Authorisation is
+  `identity.Authorize` only.
+- Unsafe methods authenticated by the session cookie need `X-CSRF-Token`
+  (`TestLogOutNeedsTheCSRFToken`); JSON operations refuse other content types
+  with 415 (`TestSignUpErrors`).
+- 401 and 503 answers never show internal causes (store errors).
 
 ## Allowed imports
 Design cell: `platform`, `domain`, service ports only, never adapters.
@@ -53,6 +66,12 @@ human-owned: propose an ADR, never work around the rule.
 - Coverage floor: 70%
 
 ## Gotchas
+- A new operation needs its `routes` entry in `server/auth.go` (the test
+  names the missing pattern), and its `x-permission` must be one of
+  `identity.Actions()`.
+- Authentication runs at the HTTP level, before the generated code decodes a
+  body, so an anonymous request is refused before its body is parsed. The
+  principal reaches handlers through the context (`principalFrom`).
 - oapi-codegen prunes components no operation uses, so `PageInfo`, `Cursor`,
   `Limit`, `Timestamp` and `DurationMs` have no Go types until an operation
   uses them.

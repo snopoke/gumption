@@ -10,8 +10,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/snopoke/gumption/internal/api/server"
 	"github.com/snopoke/gumption/internal/identity/local"
 	"github.com/snopoke/gumption/internal/metastore/postgres"
@@ -43,27 +41,18 @@ func runServe(args []string, stderr io.Writer) int {
 		return 1
 	}
 	defer pool.Close()
-	opts, err := serverOptions(pool)
-	if err != nil {
-		logf(stderr, "gumption serve: %v\n", err)
-		return 1
-	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", cfg.Config.Server.Listen)
 	if err != nil {
 		logf(stderr, "gumption serve: %v\n", err)
 		return 1
 	}
-	return serve(ln, opts, stderr)
+	return serve(ln, serverOptions(postgres.NewStore(pool)), stderr)
 }
 
 // serverOptions wires the API's services to the metadata store: password
-// accounts and browser sessions (identity/local).
-func serverOptions(pool *pgxpool.Pool) (server.Options, error) {
-	auth, err := local.New(postgres.NewStore(pool))
-	if err != nil {
-		return server.Options{}, err
-	}
-	return server.Options{Auth: auth}, nil
+// accounts and browser sessions (identity/local) on users.
+func serverOptions(users local.Store) server.Options {
+	return server.Options{Auth: local.New(users)}
 }
 
 // serve answers the public API on ln until ln fails or is closed. It has no

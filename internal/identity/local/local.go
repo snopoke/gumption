@@ -74,7 +74,7 @@ func WithSessionTTL(ttl time.Duration) Option { return func(s *Service) { s.ttl 
 func WithRandom(r io.Reader) Option { return func(s *Service) { s.rand = r } }
 
 // New returns a Service on store.
-func New(store Store, opts ...Option) (*Service, error) {
+func New(store Store, opts ...Option) *Service {
 	s := &Service{
 		store:  store,
 		params: DefaultParams,
@@ -85,12 +85,8 @@ func New(store Store, opts ...Option) (*Service, error) {
 	for _, o := range opts {
 		o(s)
 	}
-	dummy, err := hashPassword("gumption dummy password", s.params, s.rand)
-	if err != nil {
-		return nil, err
-	}
-	s.dummyHash = dummy
-	return s, nil
+	s.dummyHash = dummyHash(s.params)
+	return s
 }
 
 // SignUpOpen implements identity.Service.

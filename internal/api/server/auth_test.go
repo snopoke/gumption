@@ -116,6 +116,15 @@ func TestAuthSetup(t *testing.T) {
 			t.Errorf("open=%v: %d %s", open, res.status, res.body)
 		}
 	}
+	for name, opts := range map[string]server.Options{
+		"store down": {Auth: &fakeAuth{err: errors.New("pg down at 10.0.0.1")}},
+		"no service": {},
+	} {
+		res := c.do(t, server.New(opts), get("/api/v1/auth/setup"))
+		if res.status != http.StatusServiceUnavailable || strings.Contains(string(res.body), "10.0.0.1") {
+			t.Errorf("%s: %d %s, want 503 without the cause", name, res.status, res.body)
+		}
+	}
 }
 
 func TestSignUpStartsASession(t *testing.T) {
