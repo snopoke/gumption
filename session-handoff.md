@@ -2,7 +2,7 @@
 
 ## Verified Now
 
-- m1-003 (ingest endpoint) is implemented on `sk/awesome-euler-5t671u`, PR #44 (draft until review Accept). Status `in_progress` until the reviewer accepts.
+- m1-003 (ingest endpoint) is `passing`: review round 2 **Accept** on 51043ea (round 1 Revise: docs key prefix). CI run 49015809711 green. PR #44 is ready; it touches `api/openapi.yaml`, so the owner merges it.
 - `POST /ingest/v1/events` answers 202 with accepted/rejected counts and a reason per rejected line; 400/401/413/415/503 as problem details (docs/api/ingest.md).
 - Verification run: `just check` exit 0; `just test-integration && just coverage origin/main` exit 0 (`internal/ingest` 97.6%); `just e2e` 6 passed; mutation checks caught (`docs/evidence/m1-003/verification.md`).
 
@@ -22,7 +22,8 @@
 
 ## Next Best Step
 
-- If PR #44 is still in review: finish the review rounds (rubric in docs/harness/evaluator-rubric.md), then mark passing and ready. It touches `api/openapi.yaml`, so the owner merges it.
+- If PR #44 is still open, it waits on the owner's merge. Do not stack m1-004 on it: m1-004 depends on m1-003.
+- Small follow-ups (reviewer notes, not required): the `Content-Encoding` parameter in `api/openapi.yaml` could say it is case-insensitive and that `x-gzip` is accepted (owner's contract); `TestIngestTakesSimOutput` could use a well-formed unknown `gik_` key so the unknown-key path reaches PostgreSQL.
 - After the merge: m1-004 (ClickHouse `task_events`, `task_runs`) implements `eventstore.EventWriter` (idempotent on project + event ID, see the port doc) and replaces `droppedEvents` in `cmd/gumption/serve.go`. It is a migration: the owner merges it too.
 - What must not change without the owner: `api/openapi.yaml`, `docs/design.md`, the coverage floors, the lint limits.
 
