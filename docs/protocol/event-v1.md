@@ -5,7 +5,8 @@ NDJSON, one event per line (docs/design.md → Wire protocol). The contract is
 the JSON Schema [`schema/event.v1.json`](../../schema/event.v1.json); the
 server applies the same rules in Go (`internal/domain`, `ParseEvent` and
 `Validate`). [`schema/fixtures/`](../../schema/fixtures/) holds the cases both
-must agree on, and a test fails if they ever disagree.
+must agree on, and a test fails if they ever disagree. The endpoint, its
+limits and its answers are in the [ingest API](../api/ingest.md).
 
 ## An event
 

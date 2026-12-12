@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 
 	"github.com/oapi-codegen/runtime"
@@ -44,6 +45,24 @@ func (e ReadinessStatus) Valid() bool {
 	}
 }
 
+// Defines values for PostIngestEventsParamsContentEncoding.
+const (
+	Gzip     PostIngestEventsParamsContentEncoding = "gzip"
+	Identity PostIngestEventsParamsContentEncoding = "identity"
+)
+
+// Valid indicates whether the value is a known member of the PostIngestEventsParamsContentEncoding enum.
+func (e PostIngestEventsParamsContentEncoding) Valid() bool {
+	switch e {
+	case Gzip:
+		return true
+	case Identity:
+		return true
+	default:
+		return false
+	}
+}
+
 // CheckResult The outcome of one readiness check.
 type CheckResult struct {
 	// Detail Why the check failed. Absent when it passed.
@@ -61,6 +80,30 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// IngestLineError Why one line of a batch was rejected.
+type IngestLineError struct {
+	// Field The field that broke a rule, as a path such as `attempt`, `tags.tenant` or `error.stack[3].filename`. Absent when the line as a whole is malformed.
+	Field *string `json:"field,omitempty"`
+
+	// Line The 1-based line number in the (decompressed) NDJSON body.
+	Line int32 `json:"line"`
+
+	// Reason The rule the line broke.
+	Reason string `json:"reason"`
+}
+
+// IngestResult The outcome of one ingest batch.
+type IngestResult struct {
+	// Accepted Events that passed validation and were stored.
+	Accepted int32 `json:"accepted"`
+
+	// Errors One entry per rejected line, in line order. Empty when every event was accepted.
+	Errors []IngestLineError `json:"errors"`
+
+	// Rejected Lines that were not stored; each has an entry in `errors`.
+	Rejected int32 `json:"rejected"`
+}
 
 // Problem An error, as RFC 9457 problem details. Members other than these may be added per problem type.
 type Problem struct {
@@ -109,11 +152,23 @@ type ReadinessProblem struct {
 	Type string `json:"type"`
 }
 
+// PostIngestEventsParams defines parameters for PostIngestEvents.
+type PostIngestEventsParams struct {
+	// ContentEncoding `gzip` (what SDKs send) or `identity` (plain NDJSON). Absent means `identity`.
+	ContentEncoding *PostIngestEventsParamsContentEncoding `json:"Content-Encoding,omitempty"`
+}
+
+// PostIngestEventsParamsContentEncoding defines parameters for PostIngestEvents.
+type PostIngestEventsParamsContentEncoding string
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
+	// PostIngestEvents Send a batch of task events
+	// (POST /ingest/v1/events)
+	PostIngestEvents(w http.ResponseWriter, r *http.Request, params PostIngestEventsParams)
 	// GetReadyz Readiness probe
 	// (GET /readyz)
 	GetReadyz(w http.ResponseWriter, r *http.Request)
@@ -133,6 +188,47 @@ func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealthz(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostIngestEvents operation middleware
+func (siw *ServerInterfaceWrapper) PostIngestEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostIngestEventsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Content-Encoding" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Content-Encoding")]; found {
+		var ContentEncoding PostIngestEventsParamsContentEncoding
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Content-Encoding", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Content-Encoding", valueList[0], &ContentEncoding, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Content-Encoding", Err: err})
+			return
+		}
+
+		params.ContentEncoding = &ContentEncoding
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostIngestEvents(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -278,6 +374,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/healthz", wrapper.GetHealthz)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/readyz", wrapper.GetReadyz)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ingest/v1/events", wrapper.PostIngestEvents)
 
 	return m
 }
@@ -299,6 +396,115 @@ func (response GetHealthz200JSONResponse) VisitGetHealthzResponse(w http.Respons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostIngestEventsRequestObject struct {
+	Params PostIngestEventsParams
+	Body   io.Reader
+}
+
+type PostIngestEventsResponseObject interface {
+	VisitPostIngestEventsResponse(w http.ResponseWriter) error
+}
+
+type PostIngestEvents202JSONResponse IngestResult
+
+func (response PostIngestEvents202JSONResponse) VisitPostIngestEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostIngestEvents400ApplicationProblemPlusJSONResponse Problem
+
+func (response PostIngestEvents400ApplicationProblemPlusJSONResponse) VisitPostIngestEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostIngestEvents401ResponseHeaders struct {
+	WWWAuthenticate *string
+}
+
+type PostIngestEvents401ApplicationProblemPlusJSONResponse struct {
+	Body    Problem
+	Headers PostIngestEvents401ResponseHeaders
+}
+
+func (response PostIngestEvents401ApplicationProblemPlusJSONResponse) VisitPostIngestEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	if response.Headers.WWWAuthenticate != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "WWW-Authenticate", *response.Headers.WWWAuthenticate, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header WWW-Authenticate: %w", err)
+			}
+			w.Header().Set("WWW-Authenticate", v)
+		}
+	}
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostIngestEvents413ApplicationProblemPlusJSONResponse Problem
+
+func (response PostIngestEvents413ApplicationProblemPlusJSONResponse) VisitPostIngestEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostIngestEvents415ApplicationProblemPlusJSONResponse Problem
+
+func (response PostIngestEvents415ApplicationProblemPlusJSONResponse) VisitPostIngestEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(415)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostIngestEvents503ApplicationProblemPlusJSONResponse Problem
+
+func (response PostIngestEvents503ApplicationProblemPlusJSONResponse) VisitPostIngestEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(503)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -343,6 +549,9 @@ type StrictServerInterface interface {
 	// GetHealthz Liveness probe
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
+	// PostIngestEvents Send a batch of task events
+	// (POST /ingest/v1/events)
+	PostIngestEvents(ctx context.Context, request PostIngestEventsRequestObject) (PostIngestEventsResponseObject, error)
 	// GetReadyz Readiness probe
 	// (GET /readyz)
 	GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error)
@@ -407,6 +616,34 @@ func (sh *strictHandler) GetHealthz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetHealthzResponseObject); ok {
 		if err := validResponse.VisitGetHealthzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostIngestEvents operation middleware
+func (sh *strictHandler) PostIngestEvents(w http.ResponseWriter, r *http.Request, params PostIngestEventsParams) {
+	var request PostIngestEventsRequestObject
+
+	request.Params = params
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostIngestEvents(ctx, request.(PostIngestEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostIngestEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostIngestEventsResponseObject); ok {
+		if err := validResponse.VisitPostIngestEventsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -3,14 +3,16 @@
 ## Purpose
 Owns: `EventStore` port + ClickHouse adapter: inserts, run stitching, rollups, retention (docs/design.md → Modules and boundaries).
 
-Status: adapter started (m0-008). `port.go` has no interfaces yet.
+Status: adapter started (m0-008). `port.go` has `EventWriter` and
+`ReceivedEvent` (m1-003), which ingest writes accepted events to; no adapter
+implements `EventWriter` yet (m1-004 adds the ClickHouse one).
 `clickhouse/` has `Open` and the migration runner `Migrate` (goose, ClickHouse
 dialect). `clickhouse/chtest` (build tag `integration`) starts a ClickHouse
 testcontainer with the low-memory configuration of `deploy/clickhouse`.
 Developer guide: `docs/dev/databases.md`.
 
 ## Public interface
-`port.go`, package `github.com/snopoke/gumption/internal/eventstore`: the `EventStore` interface; the ClickHouse adapter lives in a subpackage.
+`port.go`, package `github.com/snopoke/gumption/internal/eventstore`: `EventWriter` (`WriteEvents(ctx, []ReceivedEvent)`), and later the read side; the ClickHouse adapter lives in a subpackage.
 
 The root package is the port. Implementations (adapters, built-in plugins,
 generated code) go in subpackages of `internal/eventstore/`, which only this module

@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,7 @@ type ingestRecorder struct {
 	mu      sync.Mutex
 	batches [][]string
 	status  int
+	plain   bool // answer 202 without the ingest result body
 	t       *testing.T
 }
 
@@ -57,7 +59,16 @@ func (r *ingestRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		http.Error(w, "nope", r.status)
 		return
 	}
+	if r.plain {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	// Like the real endpoint: every line but the first is accepted.
+	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
+	if _, err := fmt.Fprintf(w, `{"accepted":%d,"rejected":1,"errors":[{"line":1,"reason":"test"}]}`, len(lines)-1); err != nil {
+		r.t.Error(err)
+	}
 }
 
 func TestHTTPSinkPostsBatches(t *testing.T) {
@@ -86,6 +97,25 @@ func TestHTTPSinkPostsBatches(t *testing.T) {
 	}
 	if strings.Join(got, "\n")+"\n" != string(want) {
 		t.Error("the posted events differ from the NDJSON output")
+	}
+	if sink.Accepted != n-len(rec.batches) || sink.Rejected != len(rec.batches) {
+		t.Errorf("counts accepted %d, rejected %d; want the sums of the answers, %d and %d", sink.Accepted, sink.Rejected, n-len(rec.batches), len(rec.batches))
+	}
+}
+
+func TestHTTPSinkIgnoresAnswersWithoutCounts(t *testing.T) {
+	rec := &ingestRecorder{t: t, plain: true}
+	srv := httptest.NewServer(rec)
+	defer srv.Close()
+	sink := &sim.HTTPSink{URL: srv.URL, Key: "key-123", Client: srv.Client()}
+	if err := sink.Write(context.Background(), []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sink.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if sink.Accepted != 0 || sink.Rejected != 0 {
+		t.Errorf("counts %d, %d from an answer without them", sink.Accepted, sink.Rejected)
 	}
 }
 

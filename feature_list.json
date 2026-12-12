@@ -75,8 +75,8 @@
       "area": "ingest",
       "title": "Ingest endpoint POST /ingest/v1/events",
       "user_visible_behavior": "SDKs send gzip NDJSON batches with a bearer ingest key and get 202 with accepted/rejected counts and a reason per rejected line.",
-      "status": "not_started",
-      "owner": null,
+      "status": "passing",
+      "owner": "sk/awesome-euler-5t671u",
       "depends_on": [
         "m1-002",
         "m0-011"
@@ -88,8 +88,16 @@
         "Server receive time recorded on every event.",
         "Integration test posts `gumption sim` output and asserts counts."
       ],
-      "evidence": [],
-      "notes": "From m0-004 (owner, 2026-12-08): the v1 schema checks the ts year (1970-9999) as written, not in UTC; e.g. 9999-12-31T23:59:59-01:00 is year 10000 in UTC and fails Go JSON marshalling. Intake or storage must reject or clamp such ts in UTC."
+      "evidence": [
+        "PR https://github.com/snopoke/gumption/pull/44; table: docs/evidence/m1-003/verification.md",
+        "401 + per-line rejections: TestAuthentication, TestOneBadLineNeverFailsTheBatch, TestEveryLineBadWritesNothing (internal/ingest/intake); TestPostIngestEventsErrors (contract-validated)",
+        "Limits 1,000 events / 1 MB, problem details: TestRefusedBodies, TestBatchAtTheLimits, TestPostIngestEventsErrors (413/415/400/503)",
+        "Receive time: TestOneBadLineNeverFailsTheBatch, TestDefaultClockIsNow; UTC ts year: TestTimestampYearIsCheckedInUTC",
+        "Integration: TestIngestTakesSimOutput (cmd/gumption, PostgreSQL 18; gumption sim --url, >1,000 events, counts and order asserted)",
+        "just check, just test-integration && just coverage origin/main (ingest 97.6%), just e2e: all exit 0 on 2026-12-12",
+        "Review: round 1 Revise (docs key prefix), round 2 Accept on 51043ea (all 2s; fresh subagent). CI run 49015809711 green on 51043ea"
+      ],
+      "notes": "From m0-004 (owner, 2026-12-08): the v1 schema checks the ts year (1970-9999) as written, not in UTC; e.g. 9999-12-31T23:59:59-01:00 is year 10000 in UTC and fails Go JSON marshalling. Intake or storage must reject or clamp such ts in UTC. Done in m1-003: intake rejects ts outside 1970-9999 in UTC (TestTimestampYearIsCheckedInUTC). serve drops valid events until m1-004 implements eventstore.EventWriter."
     },
     {
       "id": "m1-004",

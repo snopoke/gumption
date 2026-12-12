@@ -23,8 +23,9 @@ GUMPTION_INGEST_KEY=<ingest key> gumption sim --realtime --duration=1h \
   --url=http://localhost:8080/ingest/v1/events
 ```
 
-(The ingest endpoint arrives with m1-003; until then `--url` works against any
-server that accepts the [wire protocol](design.md).)
+With `--url`, the last line on stderr adds up the ingest answers:
+`gumption sim: ingest accepted N, rejected M` (the [ingest API](api/ingest.md)).
+Simulated events are valid, so M should be 0.
 
 A failed attempt looks like this (one line in the output):
 
