@@ -1,6 +1,6 @@
 # ADR 0002: Module ports and implementations
 
-- **Status:** proposed
+- **Status:** accepted (snopoke, 2026-12-11, D-013: https://github.com/snopoke/gumption/issues/41#issuecomment-7626047584)
 - **Date:** 2026-12-07
 - **Proposed by:** `sk/optimistic-babbage-w3x8lx` (feature m0-003)
 

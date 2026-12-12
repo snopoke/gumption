@@ -6,11 +6,10 @@ anything CI does can be run locally the same way.
 
 | Job | Runs | Fails when |
 | --- | --- | --- |
-| `check` | `./init.sh` → `just check` | any guardrail in `just check` fails (harness, gen-check, gofmt, build, vet, lint, arch, canaries, unit tests, web checks) |
+| `check` | `./init.sh` → `just check`, full history, with `BASE_SHA` = the PR's base (the first parent of the merge commit CI checks out; on a push to `main`, the previous tip) | any guardrail in `just check` fails (harness, gen-check, gofmt, build, vet, lint, arch, canaries, unit tests, web checks, the contract checks below, gitleaks) |
 | `integration` | `just test-integration`, then `just coverage <base sha>` | an integration test fails (real PostgreSQL and ClickHouse via testcontainers), a module is under its coverage floor, or a module's coverage dropped against the PR's base |
 | `e2e` | `npx playwright install --with-deps chromium`, `just e2e` | the Playwright smoke test fails (light and dark, any console error). The screenshots are kept as the `e2e-screenshots` artifact |
-| `contracts` | `just contracts` with `BASE_SHA` = the PR's base (the first parent of the merge commit CI checks out; on a push to `main`, the previous tip) | oasdiff finds a breaking change on a versioned API path, or a contract changed without its docs page (below) |
-| `security` | `just security` | gitleaks finds a secret anywhere in the git history, govulncheck finds a vulnerability in Go code the binary calls, or `npm audit` reports a high or critical advisory in `web/`; or the secrets canary shows gitleaks no longer fails on a committed token |
+| `security` | `just vulncheck npm-audit` | govulncheck finds a vulnerability in Go code the binary calls, or `npm audit` reports a high or critical advisory in `web/` |
 | `verify` | after all of the above | any of them did not succeed (failed, cancelled or skipped) |
 
 `verify` is the only required status check (the "main require pr" ruleset on
@@ -49,9 +48,10 @@ failure, add tests for the uncovered code; never lower a floor (it is a
 
 `just contracts [base]` runs two checks against a base commit: the `--base`
 argument, else `$BASE_SHA`, else the merge base of `HEAD` and `origin/main`
-(`scripts/contract_base.py`). They need that commit in the clone
-(`fetch-depth: 0`), so they run in CI's `contracts` job, not in `just check`.
-A base that cannot be found fails the job; it never passes silently.
+(`scripts/contract_base.py`). `just check` runs them (D-012), so they need
+that commit in the clone: a normal clone with `origin/main` has it, and CI's
+`check` job fetches the full history (`fetch-depth: 0`) and sets `BASE_SHA`.
+A base that cannot be found fails the check; it never passes silently.
 
 - **Breaking API changes** (`just api-breaking`, `scripts/api_breaking.py`):
   oasdiff (pinned in `mise.toml`) fails on a breaking change to a path under
@@ -119,8 +119,9 @@ red.
   dependencies and devDependencies alike. Fix with `npm update` or an
   `overrides` entry in `web/package.json`.
 
-These need the network (vulnerability databases), so they are not part of
-`just check`.
+`just check` runs gitleaks (D-012). govulncheck and npm audit need the
+network (vulnerability databases), so they are not part of `just check`; CI's
+`security` job runs them.
 
 ## Proving a red check blocks
 
@@ -128,7 +129,7 @@ A deliberately failing PR showed the checks going red; its link is in the
 `evidence` of feature m0-009 in `feature_list.json`. No red PR has been run
 for the contract checks yet: `just contract-canaries` and the manual canaries
 in [`docs/evidence/m0-010/verification.md`](../evidence/m0-010/verification.md)
-show them failing, and CI's `contracts` job runs the same recipes.
+show them failing, and CI's `check` job runs the same recipes.
 
 ## Guardrail canaries
 
@@ -142,10 +143,8 @@ committed in the clone), commits one violation, and runs the gate:
 
 | Gate | Canaries (the recipe that must fail) |
 | --- | --- |
-| `just check` | `go-lint`, `go-file-size`, `go-func-size` (`lint`); `gofmt` (`fmt-check`); `go-import-rule` (`arch`); `generated-drift` (`gen-check`); `permission-test` (`test`: an operation without `x-permission`, regenerated); `web-lint`, `web-file-size`, `web-func-size`, `web-import-rule` (`web-lint`); `web-types` (`web-typecheck`) |
-| `just contracts <base>` | `docs-drift` (an API change without a `docs/api/` change); `oasdiff` (a versioned endpoint removed; the base adds it) |
+| `BASE_SHA=<base> just check` | `docs-drift` (`docs-drift`: an API change without a `docs/api/` change); `oasdiff` (`api-breaking`: a versioned endpoint removed; the base adds it); `secrets` (`secrets`: a committed, freshly generated GitHub token); `go-lint`, `go-file-size`, `go-func-size` (`lint`); `gofmt` (`fmt-check`); `go-import-rule` (`arch`); `generated-drift` (`gen-check`); `permission-test` (`test`: an operation without `x-permission`, regenerated); `web-lint`, `web-file-size`, `web-func-size`, `web-import-rule` (`web-lint`); `web-types` (`web-typecheck`) |
 | `just test-integration && just coverage [<base>]` | `coverage-floor` (2,000 untested statements in `internal/domain`); `coverage-drop` (4 untested statements in `internal/api`, still above its floor, measured against the base) |
-| `just secrets` | `secrets` (a committed, freshly generated GitHub token) |
 
 A canary passes only when its gate exits non-zero, just reports the expected
 recipe as failed, and the output names the guardrail's message, so a gate
@@ -168,6 +167,7 @@ Guardrails without an end-to-end canary, and where they are proven instead:
 | 7: performance gates | Not built (no benchmark suite yet). |
 | 8: govulncheck, npm audit | CI's `security` job; no canary (it would need a known-vulnerable dependency and the network). |
 
-Whether every guardrail must run in `just check`, as `docs/design.md` says,
-is open as D-012 in `DECISIONS.md`; until the owner answers, the split
-above stays. Each feature that adds a guardrail adds its canary here.
+Per D-012 (B), `just check` runs every guardrail that is offline and
+cheap; those that need Docker, a browser or the network (coverage and
+integration tests, e2e, govulncheck, npm audit) run in named CI jobs that
+`verify` requires. Each feature that adds a guardrail adds its canary here.

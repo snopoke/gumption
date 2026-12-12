@@ -48,27 +48,7 @@ Template:
 
 ## Open
 
-### D-012 Guardrails that `just check` does not run
-- **Status:** open
-- **Issue:** https://github.com/snopoke/gumption/issues/40
-- **Raised:** 2026-12-10 by sk/awesome-euler-75avwo (m0-012 review)
-- **Question:** `docs/design.md` -> Mechanical guardrails says every guardrail is "run by `just check` and in CI", and m0-012 says "`just check` runs every guardrail"; today contract checks, coverage, integration and e2e tests, and the security scans run only in CI jobs (`just contracts`, `just test-integration && just coverage`, `just e2e`, `just security`). Which should change, the code or the design text?
-- **Options:** A) Amend design.md: guardrails run by `just check` or by a named CI job, each proven by `just canaries`; nothing moves. B) Move the offline, cheap ones into `just check` (`just contracts` against the merge base with `origin/main`, gitleaks via `just secrets`); amend design.md for the rest (Docker, a browser, or the network: coverage, integration, e2e, govulncheck, npm audit). C) Put everything in `just check`, so it needs Docker, Chromium and the network locally.
-- **Recommendation:** B. Contracts and gitleaks are seconds and offline, so a local `just check` catches them before CI; the rest need infrastructure many sessions lack, and CI's `verify` job already blocks on them.
-- **Default until answered:** A (the current split). `just canaries` proves each gate end to end; m0-012 proceeds on it.
-- **Blocks:** nothing yet.
-- **Answer:**
-
-### D-013 Accept ADR 0002 and ADR 0003
-- **Status:** open
-- **Issue:** https://github.com/snopoke/gumption/issues/41
-- **Raised:** 2026-12-10 by sk/awesome-euler-75avwo (M0 gate review)
-- **Question:** ADR 0002 (module ports and implementations) and ADR 0003 (migrations embedded by cmd) are still `Status: proposed`, but all of M0 is built on them and their rules are enforced by `.go-arch-lint.yml`. Accept them?
-- **Options:** A) Accept both (agents set `Status: accepted` with a link to the answer). B) Accept one, revise the other (say what). C) Reject (the code and lint config change to match).
-- **Recommendation:** A: the code, the arch config and the canaries already follow them, and M0 passed review on that basis.
-- **Default until answered:** build as if accepted; nothing changes either ADR's text.
-- **Blocks:** nothing yet.
-- **Answer:**
+None.
 
 ## Decided
 
@@ -88,3 +68,5 @@ need the reasoning.
 - **D-009** Agent scheduling: the owner starts sessions manually for now; agents must not set up scheduling. [#9](https://github.com/snopoke/gumption/issues/9)
 - **D-010** Branch protection: on; CODEOWNERS review and CI enforced on `main`. [#10](https://github.com/snopoke/gumption/issues/10)
 - **D-011** Module imports: C. Every module may import the `platform` port, and every module but `platform` the `domain` port; design table, `.go-arch-lint.yml` and arch canaries updated. [#22](https://github.com/snopoke/gumption/issues/22)
+- **D-012** Guardrails outside `just check`: B. `just check` also runs `contracts` and `secrets`; coverage, integration, e2e, govulncheck and npm audit stay in named CI jobs; design.md and docs/dev/ci.md amended. [#40](https://github.com/snopoke/gumption/issues/40)
+- **D-013** ADR 0002 and 0003: A, both accepted. [#41](https://github.com/snopoke/gumption/issues/41)

@@ -10,8 +10,10 @@ version := `git describe --tags --always --dirty 2>/dev/null || echo dev`
 default:
     @just --list
 
-# Run every verification step. Must stay green on main.
-check: harness web-deps gen-check fmt-check build vet lint lint-canaries arch arch-canaries contract-canaries test web-check
+# Run every verification step. Must stay green on main. The last two need
+# the git history: the contract checks' base commit ($BASE_SHA, else the
+# merge base with origin/main) and every commit for gitleaks.
+check: harness web-deps gen-check fmt-check build vet lint lint-canaries arch arch-canaries contract-canaries test web-check contracts secrets
 
 # Harness integrity: feature list, decisions, module docs (and its own tests).
 harness:
@@ -145,9 +147,8 @@ coverage base="":
 # Contract checks against a base commit (default: $BASE_SHA, else the merge
 # base with origin/main; CI passes the PR's base): no breaking change to the
 # versioned API, and no contract change without its docs page. Both run even
-# when the first fails. They need the
-# base commit in the clone, so CI runs them in their own job and `just check`
-# runs only their canaries. docs/dev/ci.md -> Contract checks.
+# when the first fails. `just check` runs them (D-012); they need the base
+# commit in the clone (CI: fetch-depth: 0). docs/dev/ci.md -> Contract checks.
 contracts base="":
     #!/usr/bin/env bash
     set -uo pipefail
@@ -175,8 +176,8 @@ contract-canaries:
 # file, a forbidden import, a hand edit to generated code, an operation
 # without a permission, an undocumented or breaking contract change, untested
 # code, a committed token) to a clone of the project and require the gate
-# that runs it (`just check`, `just contracts`, `just coverage`, `just
-# secrets`) to fail at that recipe. Slow (one `just check` per canary) and
+# that runs it (`just check`, or `just test-integration && just coverage`)
+# to fail at that recipe. Slow (one `just check` per canary) and
 # needs Docker, so not part of `just check`. `just canaries --only go-lint`,
 # `--list`, `--report FILE`. docs/dev/ci.md -> Guardrail canaries.
 canaries *args:
@@ -184,8 +185,8 @@ canaries *args:
 
 # Security scans (docs/design.md -> Mechanical guardrails 8): committed
 # secrets, known-vulnerable Go code, and high or critical npm advisories.
-# They need the network (vulnerability databases), so CI runs them in their
-# own job and `just check` does not.
+# `just check` runs `secrets`; the other two need the network (vulnerability
+# databases), so CI runs them in its `security` job and `just check` does not.
 security: secrets vulncheck npm-audit
 
 # gitleaks over the whole git history (false positives: .gitleaksignore),

@@ -46,7 +46,7 @@ understand. D: not working or structurally unsound. `-` means not built yet.
 
 | Component | Still needed? | Last simplification test | Notes |
 | --- | --- | --- | --- |
-| Root AGENTS.md workflow | yes | - | Carried 15 M0 features; human answers needed during M0: D-011 (module imports). D-012 and D-013 open at the gate. |
+| Root AGENTS.md workflow | yes | - | Carried 15 M0 features; human answers needed during M0: D-011 (module imports). D-012 and D-013 raised at the gate, answered 2026-12-11. |
 | feature_list.json + check_harness.py | yes | - | M0 features archived to docs/features/M0.json in the gate's PR (#39). |
 | Per-module AGENTS.md | yes | - | Most still describe ports with no code; re-check when M1 fills them. |
 | Reviewer agent | yes | - | Caught real defects in most M0 PRs (m0-010: 5 rounds, m0-011: 4). |
@@ -66,3 +66,9 @@ understand. D: not working or structurally unsound. `-` means not built yet.
   docs/dev/ci.md -> Guardrail canaries (4 fixtures, 5, 7, 8 govulncheck and
   npm audit), which are proven elsewhere or not built. Open: D-012 (which
   guardrails `just check` runs), D-013 (ADR 0002 and 0003 still proposed).
+
+### 2026-12-11
+
+- D-012 (B): `just check` now also runs the contract checks and gitleaks;
+  their canaries go through `just check`. D-013 (A): ADR 0002 and 0003
+  accepted. No grade changes.

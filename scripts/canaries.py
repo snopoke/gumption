@@ -16,14 +16,13 @@ uncommitted edits committed on top as "working tree"; the project itself is
 never modified). The canary changes files, commits them, and runs its gate:
 
 - `just check` for what `just check` runs (lint, size limits, import rules,
-  generated code, tests, web lint and types);
-- `just contracts <base>` for the contract checks (oasdiff and docs drift),
-  with the commit before the canary's change as the base, as CI does;
+  generated code, tests, web lint and types, the contract checks and
+  gitleaks, D-012), with `BASE_SHA` set to the commit before the canary's
+  change, as CI does (the contract checks' base; gitleaks needs the real
+  history, since .gitleaksignore pins findings by commit);
 - `just test-integration && just coverage [<base>]` for the coverage floors
   and, with the base, "coverage may not drop" (needs Docker, as CI's
-  `integration` job does);
-- `just secrets` for gitleaks (needs the real history: .gitleaksignore pins
-  findings by commit).
+  `integration` job does).
 
 A canary passes when its gate exits non-zero, the failing recipe is the
 expected one (just's "Recipe `NAME` failed" line), and the output matches
@@ -60,11 +59,9 @@ MODULE = "github.com/snopoke/gumption"
 # Gate name -> shell command run in the clone. {base} is the commit before
 # the canary's change.
 GATES = {
-    "check": "just check",
-    "contracts": "just contracts {base}",
+    "check": "BASE_SHA={base} just check",
     "coverage": "just test-integration && just coverage",
     "coverage-base": "just test-integration && just coverage {base}",
-    "secrets": "just secrets",
 }
 
 Mutation = Callable[[Path], None]
@@ -230,9 +227,9 @@ CANARIES = (
     Canary("web-import-rule", "1 boundaries", "check", "web-lint", r"no-cross-feature",
            write("web/src/features/zzcanary/a.ts",
                  'export { ServerStatus } from "../health/ServerStatus";\n')),
-    Canary("docs-drift", "10 docs drift", "contracts", "docs-drift", r"api/openapi\.yaml \(API contract\) changed, but docs/api/\* did not",
+    Canary("docs-drift", "10 docs drift", "check", "docs-drift", r"api/openapi\.yaml \(API contract\) changed, but docs/api/\* did not",
            edit("api/openapi.yaml", "\npaths:\n", "\n# canary: an undocumented contract change\npaths:\n")),
-    Canary("oasdiff", "4 contract compatibility", "contracts", "api-breaking", r"api-path-removed-without-deprecation[^\n]*\n\s*in API GET /api/v1/zz-canaries",
+    Canary("oasdiff", "4 contract compatibility", "check", "api-breaking", r"api-path-removed-without-deprecation[^\n]*\n\s*in API GET /api/v1/zz-canaries",
            remove_endpoint, setup=add_endpoint),
     Canary("coverage-floor", "6 coverage floors", "coverage", "coverage", r"internal/domain: [0-9.]+% is under its 90% floor",
            write("internal/domain/zz_canary.go", go_untested(2000))),
@@ -241,7 +238,7 @@ CANARIES = (
            write("internal/api/server/zz_canary.go",
                  "package server\n\n// ZzCanary is never tested.\nfunc ZzCanary(n int) int {\n"
                  "\tn++\n\tn *= 2\n\tn--\n\treturn n\n}\n")),
-    Canary("secrets", "8 security", "secrets", "secrets", r"leaks found: [1-9]", secret_file),
+    Canary("secrets", "8 security", "check", "secrets", r"leaks found: [1-9]", secret_file),
 )
 
 
